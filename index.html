@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f7fc"><meta name="vastrram-build" content="v328-production-clean"><meta name="description" content="Vastrrambymonika customer and order management dashboard">
+<script>
+// Detect customer-facing hash links before the browser can paint the admin login form.
+// Owner invoices carry ownerBill and remain behind Supabase Auth administrator authentication.
+(()=>{
+ const hash=String(location.hash||'');
+ const params=new URLSearchParams(hash.startsWith('#')?hash.slice(1):hash);
+ const ownerInvoice=/^#invoice=/.test(hash)&&params.has('ownerBill');
+ const publicRoute=/^#(?:payment|invoice|delivery|customerpay)=/.test(hash)&&!ownerInvoice;
+ window.PUBLIC_INVOICE_MODE=publicRoute;
+ if(publicRoute)document.documentElement.classList.add('public-link-loading');
+})();
+</script>
+<title>VastrRam by Monika</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-48.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="VastrRam">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="application-name" content="VastrRam">
+
+<link rel="preload" href="/assets/vastrram-styles.v325.css" as="style"><link rel="stylesheet" href="/assets/vastrram-styles.v325.css">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- VastrRam v253: Central Payment standalone customer-aware cards, action handlers, single search filter, and content-fit Backup/Restore popup. -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</head>
+<body class="auth-pending">
+<script>
+/* Identify all customer-facing links before Supabase restores the admin session.
+   ownerBill invoice URLs remain admin-only and deliberately continue through sign-in. */
+(()=>{
+ const hash=String(location.hash||'');
+ const hashParams=new URLSearchParams(hash.startsWith('#')?hash.slice(1):hash);
+ const ownerInvoiceRequested=/^#invoice=/.test(hash)&&hashParams.has('ownerBill');
+ window.PUBLIC_INVOICE_MODE=/^#(?:payment|invoice|delivery|customerpay)=/.test(hash)&&!ownerInvoiceRequested;
+ if(window.PUBLIC_INVOICE_MODE){
+  document.documentElement.classList.add('public-link-loading');
+  document.body.classList.add('public-invoice-mode');
+  document.body.classList.remove('auth-pending');
+ }
+})();
+</script>
+<script>setTimeout(()=>{if(document.body.classList.contains("auth-pending")){const s=document.getElementById("loginStatus");if(s)s.textContent="Connecting securely to VastrRam…";}},5000);
+</script>
+<div id="loginView" class="wrap login">
+ <div class="panel">
+  <img class="brand-logo" src="/assets/vastrram-logo.png" alt="VastrRam by Monika logo"><p class="muted">Sign in to access your business records.</p>
+  <div class="field"><label>Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="you@example.com"></div>
+  <div class="field"><label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password"></div>
+  <button id="loginBtn" style="width:100%">Sign in</button><div id="loginStatus" class="status"></div>
+  <div class="note">Access is restricted to the Supabase Auth administrator account. There is no public sign-up on this page.</div>
+ </div>
+</div>
+<div id="appView" class="wrap hidden">
+ <div class="top app-header"><div><img class="brand-logo" src="/assets/vastrram-logo.png" alt="VastrRam by Monika logo"><div class="muted" id="signedIn"></div></div><div class="right dashboard-quick-actions">
+  <button type="button" class="secondary quick-action notification-bell-action" id="notificationBellBtn" aria-label="Open notifications" title="Notifications" hidden><span class="quick-action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span><span class="quick-action-label">Notifications</span><i id="notificationUnreadBadge" class="notification-unread-badge" hidden>0</i></button>
+  <button type="button" class="secondary quick-action backup-main" id="backupRestoreBtn"><span class="quick-action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v4H3zM5 9v10h14V9M9 13h6"/></svg></span><span class="quick-action-label">Backup / Restore</span></button>
+  <button type="button" class="secondary quick-action settings-main" id="allSettingsBtn"><span class="quick-action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V4a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg></span><span class="quick-action-label">Settings</span></button>
+  <button type="button" class="secondary quick-action scan-main" id="scanQrBtn"><span class="quick-action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 14v2M14 19h2M19 19h2v2h-2z"/></svg></span><span class="quick-action-label">Scan QR</span></button>
+  <button type="button" class="secondary quick-action message-templates-main" id="messageTemplatesBtn" title="Edit WhatsApp messages"><span class="quick-action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L4 20l1.2-4A8.5 8.5 0 1 1 20 11.5Z"/><path d="M8.5 9.2h7M8.5 12.4h5.2"/></svg></span><span class="quick-action-label">Message Templates</span></button>
+  <button type="button" class="secondary quick-action logout-main" id="logoutBtn"><span class="quick-action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M13 4h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/></svg></span><span class="quick-action-label">Logout</span></button>
+ </div></div>
+ <div class="hidden" aria-hidden="true">
+  <button type="button" id="customersCsvBtn">Customers CSV</button>
+  <button type="button" id="ordersCsvBtn">Orders CSV</button>
+  <button type="button" id="backupBtn">Backup JSON</button>
+  <button type="button" id="restoreBtn">Restore JSON</button>
+ </div>
+ <div id="appStatus" class="status"></div>
+ <div class="tabs" aria-label="Main navigation"><button class="active" data-tab="dashboard">Dashboard</button><button data-tab="customers">Customers</button><button data-tab="orders">Orders</button><button data-tab="centralPayments">Payments</button></div>
+ <section id="dashboard" class="reference-dashboard">
+  <div class="dashboard-metrics-grid">
+   <article class="dashboard-metric-card metric-customers">
+    <span class="dashboard-trend" id="trendCustomers">↑ 0%</span>
+    <span class="dashboard-metric-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="17" cy="16" r="7"/><circle cx="33" cy="17" r="6"/><path d="M3 39c.7-7.2 5.1-11 13.8-11s13 3.8 13.7 11zM29 29c8-1.5 14.7 2.1 16 10h-9"/></svg></span>
+    <div class="dashboard-metric-content">
+     <div class="dashboard-metric-title">Customers</div>
+     <div class="dashboard-metric-value-row"><b class="dashboard-metric-value" id="mCustomers">0</b></div>
+     <div class="dashboard-metric-caption" id="mCustomersCaption">Total registered customers</div>
+    </div>
+   </article>
+   <article class="dashboard-metric-card metric-orders">
+    <span class="dashboard-trend" id="trendOrders">↑ 0%</span>
+    <span class="dashboard-metric-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 8h5l5.2 24h22.5l5-17H13"/><circle cx="19" cy="39" r="3.2"/><circle cx="35" cy="39" r="3.2"/></svg></span>
+    <div class="dashboard-metric-content">
+     <div class="dashboard-metric-title">Total Orders</div>
+     <div class="dashboard-metric-value-row"><b class="dashboard-metric-value" id="mOrders">0</b></div>
+     <div class="dashboard-metric-caption" id="mOrdersCaption">0 from previous month</div>
+    </div>
+   </article>
+   <article class="dashboard-metric-card metric-sales">
+    <span class="dashboard-trend" id="trendSales">↑ 0%</span>
+    <span class="dashboard-metric-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 8H13M30 15H13M13 8c15 0 17 17 0 17h19M13 25l18 16"/></svg></span>
+    <div class="dashboard-metric-content">
+     <div class="dashboard-metric-title">Total Sales</div>
+     <div class="dashboard-metric-value-row"><b class="dashboard-metric-value" id="mSales">₹0</b></div>
+     <div class="dashboard-metric-caption" id="mSalesCaption">₹0 from previous month</div>
+    </div>
+   </article>
+   <article class="dashboard-metric-card metric-received">
+    <span class="dashboard-trend" id="trendReceived">↑ 0%</span>
+    <span class="dashboard-metric-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="18" cy="12" rx="10" ry="5"/><path d="M8 12v7c0 2.8 4.5 5 10 5s10-2.2 10-5v-7M8 19v7c0 2.8 4.5 5 10 5 2.5 0 4.7-.5 6.5-1.4M8 26v6c0 2.8 4.5 5 10 5 2.8 0 5.3-.7 7-1.8M28 22c1.8-2 4.5-3 7.5-3 5.2 0 9.5 2.3 9.5 5s-4.3 5-9.5 5c-2 0-3.8-.3-5.3-.9M28 24v7c0 2.8 4.3 5 9.5 5s9.5-2.2 9.5-5v-7"/></svg></span>
+    <div class="dashboard-metric-content">
+     <div class="dashboard-metric-title">Payment Received</div>
+     <div class="dashboard-metric-value-row"><b class="dashboard-metric-value" id="mReceived">₹0</b></div>
+     <div class="dashboard-metric-caption" id="mReceivedCaption">Total amount collected</div>
+    </div>
+   </article>
+   <article class="dashboard-metric-card metric-remaining">
+    <span class="dashboard-trend" id="trendRemaining">↓ 0%</span>
+    <span class="dashboard-metric-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="10" width="38" height="29" rx="5"/><path d="M5 18h38M30 29h7M11 6h26"/></svg></span>
+    <div class="dashboard-metric-content">
+     <div class="dashboard-metric-title">Payment Remaining</div>
+     <div class="dashboard-metric-value-row"><b class="dashboard-metric-value" id="mRemaining">₹0</b></div>
+     <div class="dashboard-metric-caption" id="mRemainingCaption">Outstanding from customers</div>
+    </div>
+   </article>
+   <article class="dashboard-metric-card metric-advance">
+    <span class="dashboard-metric-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="10" width="40" height="28" rx="5"/><path d="M4 19h40M11 29h10"/></svg></span>
+    <div class="dashboard-metric-content">
+     <div class="dashboard-metric-title">Payment Advance</div>
+     <div class="dashboard-metric-value-row"><b class="dashboard-metric-value" id="mAdvance">₹0</b></div>
+     <div class="dashboard-metric-caption">Available customer advances</div>
+    </div>
+   </article>
+  </div>
+
+  <div class="dashboard-analytics-grid">
+   <section class="dashboard-panel dashboard-sales-panel">
+    <div class="dashboard-panel-heading">
+     <span class="dashboard-panel-heading-icon sales-heading-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 27V18h6v9M14 27V11h6v16M23 27V4h6v23"/></svg></span>
+     <div><b>Sales – Previous 6 Months</b><small>Current month excluded · Latest completed month first</small></div>
+    </div>
+    <div id="salesChart" class="dashboard-sales-chart"></div>
+   </section>
+   <section class="dashboard-panel dashboard-month-panel">
+    <div class="dashboard-panel-heading">
+     <span class="dashboard-panel-heading-icon month-heading-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2a14 14 0 1 0 14 14H16zM19 2.4V13h10.6A14 14 0 0 0 19 2.4Z"/></svg></span>
+     <div><b>Current Month Summary</b></div>
+    </div>
+    <article class="dashboard-summary-tile summary-orders">
+     <span class="dashboard-summary-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 8h5l5.2 24h22.5l5-17H13"/><circle cx="19" cy="39" r="3.2"/><circle cx="35" cy="39" r="3.2"/></svg></span>
+     <div class="dashboard-summary-copy">
+      <small>Current Month Orders to Complete</small>
+      <b id="mMonthOrders">0/0</b>
+      <span id="mMonthOrdersCaption">0 completed · 0 due this month</span>
+     </div>
+     <div class="dashboard-progress-ring" id="monthOrdersRing" style="--progress:0%"><span id="monthOrdersPercent">0%</span></div>
+    </article>
+    <article class="dashboard-summary-tile summary-sales">
+     <span class="dashboard-summary-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 8H13M30 15H13M13 8c15 0 17 17 0 17h19M13 25l18 16"/></svg></span>
+     <div class="dashboard-summary-copy">
+      <small>Current Month Sales</small>
+      <div class="dashboard-summary-sales-row"><b id="mMonthSales">₹0</b><span class="dashboard-trend" id="trendMonthSales">↑ 0%</span></div>
+      <span id="mMonthSalesCaption">Sales this month</span>
+     </div>
+    </article>
+   </section>
+  </div>
+
+  <div class="dashboard-followup-grid">
+   <section class="dashboard-panel dashboard-followup-panel"><div class="dashboard-delivery-board-head dashboard-followup-heading"><div class="dashboard-delivery-board-mark delivery-followup-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="4.5" y="6.5" width="23" height="21" rx="3"/><path d="M10 3.5v6M22 3.5v6M4.5 12h23M10 17h5M10 21h3"/><circle cx="22" cy="21" r="4.2"/><path d="M22 18.8v2.4l1.5 1"/></svg></div><div class="dashboard-delivery-board-title"><h3>Upcoming / Overdue Pending Deliveries</h3><p id="dashboardPendingDescription">Showing pending orders due within the delivery window, including overdue deliveries.</p></div></div><div id="dashboardPending"></div></section>
+   <section class="dashboard-panel dashboard-followup-panel"><div class="dashboard-delivery-board-head dashboard-followup-heading"><div class="dashboard-delivery-board-mark overdue-followup-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><path d="M16 9v7l5 3M5 5l3 3"/></svg></div><div class="dashboard-delivery-board-title"><h3>Completed Orders with Overdue Payments</h3><p id="dashboardOverduePaymentsDescription">Showing completed orders with an unpaid balance for the configured period or more.</p></div></div><div id="dashboardOverduePayments"></div></section>
+  </div>
+  <section class="dashboard-delivery-board" aria-label="Ready to Ship and Shipped orders">
+   <div class="dashboard-delivery-board-head"><div class="dashboard-delivery-board-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M3 9h16v14H3zM19 14h6l4 5v4H19z"/><circle cx="9" cy="25" r="2.5"/><circle cx="24" cy="25" r="2.5"/><path d="M22 14v5h7"/></svg></div><div class="dashboard-delivery-board-title"><h3>Ready to Ship / Shipped</h3><p>Completed orders awaiting dispatch and orders already with the carrier.</p></div></div>
+   <div id="dashboardShippingQueue" class="dashboard-shipping-list dashboard-shipping-queue"></div>
+  </section>
+ </section>
+ <section id="customersTab" class="panel hidden customer-directory">
+  <div class="customer-page-head">
+   <div class="customer-page-title"><span class="customer-eyebrow">CUSTOMER RELATIONSHIPS</span><h2>Customers</h2><p>Customer details, order value and account balances in one place.</p></div>
+   <button type="button" id="addCustomerBtn" class="customer-add-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add customer</span></button>
+  </div>
+  <div class="customer-filter-panel">
+   <div class="customer-filter-fields">
+    <label class="customer-search-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="customerSearch" type="search" placeholder="Search name, ID, phone, city or address" autocomplete="off" aria-label="Search customers"></label>
+    <label class="customer-select-field"><span>City</span><select id="cityFilter"><option value="">All cities</option></select></label>
+    <label class="customer-select-field"><span>Sort by</span><select id="customerSort"><option value="recent">Recently added</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option><option value="orders-desc">Most orders</option><option value="value-desc">Highest order value</option><option value="value-asc">Lowest order value</option><option value="due-desc">Highest payment due</option><option value="advance-desc">Highest advance</option></select></label>
+   </div>
+   <div class="customer-quick-filters" role="group" aria-label="Filter customers">
+    <button type="button" class="customer-filter-chip active" data-customer-filter="all" aria-pressed="true">All customers</button>
+    <button type="button" class="customer-filter-chip" data-customer-filter="outstanding" aria-pressed="false">Payment Remaining</button>
+    <button type="button" class="customer-filter-chip" data-customer-filter="advance" aria-pressed="false">Advance available</button>
+    <button type="button" class="customer-filter-chip" data-customer-filter="orders" aria-pressed="false">With orders</button>
+    <button type="button" class="customer-filter-chip" data-customer-filter="no-orders" aria-pressed="false">No orders</button>
+   </div>
+  </div>
+  <div class="customer-results-line"><span id="customerResultsCount" aria-live="polite">All customers</span><button type="button" id="clearCustomerFilters" class="customer-reset-btn">Reset filters</button></div>
+  <div id="customersBody" class="customer-card-grid" aria-live="polite"></div>
+ </section>
+ <section id="ordersTab" class="panel hidden orders-directory">
+  <header class="orders-page-head">
+   <div class="orders-page-title"><span class="orders-eyebrow">ORDER MANAGEMENT</span><h2>Orders</h2><p>Manage customer orders, GST bills, delivery dates and payment details in one place.</p></div>
+   <button type="button" id="addOrderBtn" class="orders-add-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add order</span></button>
+  </header>
+  <div class="toolbar"><input id="orderSearch" placeholder="Search customer or order"><input type="hidden" id="orderStatusFilter" value=""><input type="hidden" id="paymentStatusFilter" value=""><div class="status-filter-wrap">
+<div class="status-filter-group" data-filter-group="order"><span class="filter-label">Order</span><button type="button" class="active" data-value="">All</button><button type="button" data-value="Pending">Pending</button><button type="button" data-value="Completed">Completed</button></div>
+<div class="status-filter-group" data-filter-group="payment"><span class="filter-label">Payment</span><button type="button" class="active" data-value="">All</button><button type="button" data-value="unpaid">Unpaid / Partial</button><button type="button" data-value="Paid">Paid</button></div>
+</div><select id="paymentModeFilter" aria-label="Filter by payment mode" title="Filter by payment mode"><option value="" selected>All modes</option><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Cash + UPI">Cash + UPI</option></select><input id="monthFilter" type="month" title="Filter by month"><label class="date-filter-label">From <input id="fromDate" type="date" title="Filter from order date"></label><label class="date-filter-label">To <input id="toDate" type="date" title="Filter to order date"></label></div>
+<div class="orders-v238-toolbar" aria-label="Order filters">
+ <label class="orders-v238-search"><span class="orders-v238-filter-icon" aria-hidden="true">⌕</span><input id="ordersCardSearch" type="search" placeholder="Search customer, mobile, order, temple or festival" autocomplete="off"></label>
+ <div class="orders-v238-filter-grid">
+  <label><span>Order</span><select id="ordersCardStatus"><option value="">All orders</option><option value="Pending">Pending</option><option value="Completed">Completed</option></select></label>
+  <label><span>Payment</span><select id="ordersCardPayment"><option value="">All payments</option><option value="unpaid">Unpaid / Partial</option><option value="Paid">Paid</option></select></label>
+  <label><span>Mode</span><select id="ordersCardMode" aria-label="Filter by payment mode"><option value="" selected>All modes</option><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Cash + UPI">Cash + UPI</option></select></label>
+  <label><span>Sort</span><select id="ordersCardSort"><option value="priority">Priority</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="value-high">Highest value</option><option value="due-high">Highest due</option><option value="customer">Customer A–Z</option></select></label>
+  <label><span>From</span><div class="date-entry v170-payment-date-entry orders-v249-date-entry"><input id="ordersCardFrom" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/YYYY" aria-label="From date in DD/MM/YYYY format"><button type="button" class="date-picker-btn orders-v249-date-picker" id="ordersCardFromPicker" aria-label="Choose From date"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 9h17M8 12.5h2M13 12.5h3M8 16h2"/></svg></button><input class="native-date-picker" id="ordersCardFromNative" type="date" aria-label="Choose From date"></div></label>
+  <label><span>To</span><div class="date-entry v170-payment-date-entry orders-v249-date-entry"><input id="ordersCardTo" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/YYYY" aria-label="To date in DD/MM/YYYY format"><button type="button" class="date-picker-btn orders-v249-date-picker" id="ordersCardToPicker" aria-label="Choose To date"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 9h17M8 12.5h2M13 12.5h3M8 16h2"/></svg></button><input class="native-date-picker" id="ordersCardToNative" type="date" aria-label="Choose To date"></div></label>
+  <label class="orders-v248-month-filter"><span>Month</span><input id="ordersCardMonth" type="month" aria-label="Filter orders by month"></label>
+ </div>
+ <div class="orders-v238-filter-footer"><span id="ordersCardResultCount">0 orders</span><button type="button" class="orders-v238-clear" id="ordersCardClear"><span aria-hidden="true">↺</span> Clear filters</button></div>
+</div>
+<div aria-label="Order status colour legend" class="status-legend">
+<span><i class="lg red"></i>Overdue delivery</span><span><i class="lg amber"></i>Upcoming delivery</span>
+<span><i class="lg blue"></i>Pending · Paid</span><span><i class="lg orange"></i>Completed · Payment due</span>
+<span><i class="lg green"></i>Completed · Paid</span></div><div class="tablewrap"><table class="orders-table"><thead><tr>
+<th>Customer <button type="button" class="th-sort" data-sort="customer-name" aria-label="Sort customer name">↕</button></th><th>Order</th><th>Temple <button type="button" class="th-sort" data-sort="temple" aria-label="Sort temple">↕</button></th><th>Festival <button type="button" class="th-sort" data-sort="festival" aria-label="Sort festival">↕</button></th>
+<th>Order Date <button type="button" class="th-sort" data-sort="order-date" aria-label="Sort by Order Date">↕</button></th><th>Delivery Date <button type="button" class="th-sort" data-sort="delivery-date" aria-label="Sort by Delivery Date">↕</button></th><th>Completed Date <button type="button" class="th-sort" data-sort="completed-date" aria-label="Sort by Completed Date">↕</button></th><th>Order Value <button type="button" class="th-sort" data-sort="order-amount" aria-label="Sort Order Value">↕</button></th>
+<th>Payment Received <button type="button" class="th-sort" data-sort="paid" aria-label="Sort Payment Received">↕</button></th><th>Payment Remaining <button type="button" class="th-sort" data-sort="remaining" aria-label="Sort Payment Remaining">↕</button></th><th>Latest payment <button type="button" class="th-sort" data-sort="latest-payment" aria-label="Sort latest payment date">↕</button></th><th>Transaction ID</th><th>Payment mode <button type="button" class="th-sort" data-sort="payment-mode" aria-label="Sort payment mode">↕</button></th><th>Order status <button type="button" class="th-sort" data-sort="order-status" aria-label="Sort order status">↕</button></th><th>Payment status <button type="button" class="th-sort" data-sort="payment-status" aria-label="Sort payment status">↕</button></th><th>Delivery status</th><th>Actions</th></tr></thead><tbody id="ordersBody"></tbody></table></div>
+ <div class="orders-v241-priority-legend" aria-label="Order card colour and priority legend">
+ <div class="orders-v241-legend-title"><b>Order colour &amp; priority</b><span>Higher priority appears first</span></div>
+ <div class="orders-v241-legend-grid">
+  <span class="orders-v241-legend-item"><i class="is-red"></i><b>P1</b><span>Delivery overdue</span></span>
+  <span class="orders-v241-legend-item"><i class="is-amber"></i><b>P2</b><span>Delivery due soon</span></span>
+  <span class="orders-v241-legend-item"><i class="is-blue"></i><b>P3</b><span>Active · payment received</span></span>
+  <span class="orders-v241-legend-item"><i class="is-slate"></i><b>P3</b><span>Active · standard / unpaid</span></span>
+  <span class="orders-v241-legend-item"><i class="is-orange"></i><b>P4</b><span>Completed · payment due</span></span>
+  <span class="orders-v241-legend-item"><i class="is-green"></i><b>P5</b><span>Completed · fully paid</span></span>
+ </div>
+</div>
+<div id="ordersCardList" class="orders-v238-card-list" aria-live="polite"><div class="orders-v238-empty">Loading orders…</div></div>
+ </section>
+ <section id="centralPaymentsTab" class="panel hidden central-payment-page cp-v237-page" aria-labelledby="centralPaymentTitle">
+ <div class="cp-page-head cp-v237-head cp-v315-head">
+  <div class="cp-page-title-block">
+   <span class="cp-eyebrow">ALL CUSTOMER RECORDS</span>
+   <h2 id="centralPaymentTitle">Payment History</h2>
+   <p>Every customer's receipts, allocations and advance movements in one place.</p>
+  </div>
+  <button type="button" id="cpAddPaymentBtn" class="cp-add-payment-trigger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add payment</span></button>
+  <div class="cp-head-actions" aria-hidden="true"><span class="cp-live-indicator"><i></i> Live updates</span><button type="button" class="secondary" id="centralPaymentRefreshBtn">↻ Refresh</button></div>
+ </div>
+ <div class="cp-load-status cp-v237-load-status" id="centralPaymentLoadStatus" role="status" aria-live="polite">Payment history loads automatically when you open this tab.</div>
+ <section class="cp-history-panel cp-v237-history-panel" aria-label="All customer payment records">
+  <div class="orders-v238-toolbar cp-v258-payment-toolbar" aria-label="Payment history filters">
+   <label class="orders-v238-search">
+    <span class="orders-v238-filter-icon" aria-hidden="true">⌕</span>
+    <input id="cpFilterSearchText" type="search" autocomplete="off" placeholder="Customer, mobile, Payment ID, Order ID or UPI reference" aria-label="Search payment history">
+   </label>
+   <div class="orders-v238-filter-grid cp-v258-payment-filter-grid">
+    <label><span>Status</span><select id="cpFilterPayment">
+      <option value="">All statuses</option>
+      <option value="active-applied">Active + applied to order</option>
+      <option value="advance-payment">Advance payment received</option>
+      <option value="ReallocatedToAdvance">Moved to advance</option>
+      <option value="voided">Voided / reversed</option>
+      <option value="advance-deducted">Advance deducted</option>
+     </select></label>
+    <label><span>Mode</span><select id="cpFilterMode" aria-label="Filter by payment mode"><option value="" selected>All modes</option><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Cash + UPI">Cash + UPI</option></select></label>
+    <label><span>Sort</span><select id="cpFilterSort"><option value="date-desc">Newest first</option><option value="date-asc">Oldest first</option><option value="amount-desc">Highest amount</option><option value="amount-asc">Lowest amount</option><option value="customer-asc">Customer A–Z</option></select></label>
+    <label><span>From</span><div class="date-entry v170-payment-date-entry orders-v249-date-entry"><input id="cpFilterDateFrom" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/YYYY" aria-label="Payment From date in DD/MM/YYYY format"><button type="button" class="date-picker-btn orders-v249-date-picker" id="cpFilterDateFromPicker" aria-label="Choose payment From date"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 9h17M8 12.5h2M13 12.5h3M8 16h2"/></svg></button><input class="native-date-picker" id="cpFilterDateFromNative" type="date" aria-label="Choose payment From date"></div></label>
+    <label><span>To</span><div class="date-entry v170-payment-date-entry orders-v249-date-entry"><input id="cpFilterDateTo" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/YYYY" aria-label="Payment To date in DD/MM/YYYY format"><button type="button" class="date-picker-btn orders-v249-date-picker" id="cpFilterDateToPicker" aria-label="Choose payment To date"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 9h17M8 12.5h2M13 12.5h3M8 16h2"/></svg></button><input class="native-date-picker" id="cpFilterDateToNative" type="date" aria-label="Choose payment To date"></div></label>
+    <label class="cp-v258-month-filter"><span>Month</span><input id="cpFilterMonth" type="month" aria-label="Filter payments by payment date"></label>
+   </div>
+   <div class="orders-v238-filter-footer cp-v258-filter-footer"><span id="cpFilterResultCount">All payment records</span><button type="button" class="orders-v238-clear" id="centralPaymentClearFiltersBtn"><span aria-hidden="true">↺</span> Clear filters</button></div>
+  </div>
+  <div class="cp-global-history-list" id="centralPaymentHistoryCards" aria-live="polite"><div class="cp-empty">Connecting to payment receipts…</div></div>
+  <div class="cp-v237-list-foot" id="centralPaymentTableFoot">Showing 0 receipts</div>
+ </section>
+</section>
+<div class="footer">Customer and order information is stored in your Supabase PostgreSQL database. Export backups regularly.</div>
+</div>
+<div id="modal" class="modal hidden" aria-hidden="true"><div class="dialog"><div class="top"><h2 id="modalTitle">Add</h2><button class="secondary" id="closeModal">Close</button></div><div id="modalContent"></div></div></div>
+<input id="restoreFile" type="file" accept="application/json" class="hidden">
+<input id="customerRestoreFile" type="file" accept="application/json,.json" class="hidden">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script defer src="/assets/vastrram-supabase-config.js"></script>
+<script defer src="/assets/vastrram-supabase-compat.v2.js"></script>
+<script defer src="/assets/vastrram-app.v330.js"></script>
+<script defer src="/assets/vastrram-delivery-runtime.v309.js"></script>
+<script defer src="/assets/vastrram-themed-dialog-runtime.v309.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- v303-bhim-amount-utr-date-time-ocr-fix retained; v308-public-invoice-no-login-flash-payment-amount-and-customer-focus-fix -->
+
+<script>
+// Universal PWA registration. The worker caches static shell assets only;
+// all Supabase, authentication, payment and Netlify function requests stay network-only.
+(()=>{
+ if(!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+ window.addEventListener('load', ()=>{
+  navigator.serviceWorker.register('/service-worker.js', {scope:'/'}).catch(error=>{
+   console.warn('VastrRam offline shell registration was unavailable:', error);
+  });
+ });
+})();
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

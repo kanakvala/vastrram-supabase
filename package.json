@@ -1,0 +1,15 @@
+{
+  "name": "vastrram-crm",
+  "version": "1.69.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/netlify-build.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  }
+}
