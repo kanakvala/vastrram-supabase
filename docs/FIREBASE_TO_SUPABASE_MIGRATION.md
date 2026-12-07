@@ -6,7 +6,7 @@
 - Supabase Phase 1 schema is already installed.
 - Supabase Auth admin UUID is configured in `private.vastrram_config`.
 - The user has imported 346 documents using five insert-only SQL batches and verified 11 collection groups.
-- This v330 package aligns the frontend/server compatibility adapters to that actual database.
+- This v331 package fixes filtered payment-history queries in the browser compatibility adapter while retaining the v330 application bundle.
 - The separate Supabase staging website is not yet deployed.
 
 ## Exact Phase 1 schema contract
@@ -21,7 +21,7 @@
 - `public.vastrram_public_list_invoices(text)`
 - Existing `public.vastrram_commit_documents(jsonb,jsonb)` from Phase 1
 
-The v330 adapter uses the two existing public read functions and adds a three-argument `vastrram_commit_documents` overload for the transaction API used by the existing application.
+The v331 browser adapter uses the two existing public read functions and adds a three-argument `vastrram_commit_documents` overload for the transaction API used by the existing application.
 
 ## Apply the compatibility SQL
 

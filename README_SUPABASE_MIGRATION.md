@@ -1,4 +1,4 @@
-# VastrRam v330 — Supabase Phase 2 compatibility alignment
+# VastrRam v331 — Supabase staging payment-history query fix
 
 This package is a **staging build**, based on the v328 production source and the earlier v329 Supabase adaptation. It is aligned to the Supabase database the user has already created and populated through the separate Phase 1 migration and five import batches.
 
@@ -11,15 +11,15 @@ This package is a **staging build**, based on the v328 production source and the
 - Existing admin function: `private.vastrram_is_admin()`
 - Existing public read RPCs: `public.vastrram_public_read_document(text)` and `public.vastrram_public_list_invoices(text)`
 - Existing import verified by the user: 346 documents across 11 top-level collection groups
-- Firebase remains the live production website. This package has **not** been deployed or connected to production.
+- Firebase remains the live production website; the Supabase build is a separate staging deployment and is not a production cutover.
 
-The public browser configuration already contains the known project URL and admin UUID. Its publishable key is intentionally still a placeholder. No private key is included.
+The public browser configuration is populated for the Supabase staging project with its project URL, browser publishable key and administrator UUID. The private secret/service-role key is not included in the browser package.
 
 ## Critical compatibility correction
 
 The first v329 frontend expected `public.vastrram_get_public_document`, `public.vastrram_get_public_collection`, and a different `vastrram_commit_documents` overload. The database actually installed in the project uses `private.vastrram_config`, `public.vastrram_public_read_document`, `public.vastrram_public_list_invoices`, and the Phase 1 two-argument commit function.
 
-v330 corrects this safely:
+v330 corrected this safely:
 
 1. Public document reads call `vastrram_public_read_document(p_path)` and wrap its JSON body as a document snapshot.
 2. Public invoice listing calls `vastrram_public_list_invoices(p_token)` and reconstructs original Firestore-style invoice paths from the returned `{id,data}` rows.
@@ -110,3 +110,10 @@ The standard VastrRam full JSON backup does not contain Telegram subscriber and 
 ## Production safety rule
 
 Keep Firebase live and untouched until the separate Supabase staging site has passed the complete test matrix. Do not delete Firebase, change the live domain, or remove Firebase secrets before explicit final cutover approval.
+
+
+## v331 payment-history query fix
+
+The browser adapter previously passed the `data` method itself into its field matcher and field sorter instead of calling `data()`. Every client-side `where(...)` field filter therefore evaluated to an undefined field, so payment history queries by `orderId`, `customerId` and `paymentId` returned empty results even though the JSONB records were present. v331 corrects both filter matching and `orderBy` field access. The browser adapter URL is now `assets/vastrram-supabase-compat.v3.js`, and the service-worker cache is bumped to `vastrram-static-v331` so browsers fetch the corrected script instead of retaining the v2 cached asset. Regression tests cover order allocation lookup, receipt lookup by order, customer receipt/allocation filters, paymentId lookup and amount ordering.
+
+The main application bundle remains `vastrram-app.v330.js`; only the compatibility adapter and PWA shell version were advanced for this targeted fix. No SQL migration or payment-data rewrite is required.

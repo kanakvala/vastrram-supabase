@@ -92,7 +92,7 @@
     return String(field).split('.').reduce((value, key) => value == null ? undefined : value[key], data);
   }
   function matchesFilter(doc, filter) {
-    const actual = filter.field === '__name__' || filter.field === '__document_id__' ? doc.id : getField(doc.data, filter.field);
+    const actual = filter.field === '__name__' || filter.field === '__document_id__' ? doc.id : getField(doc.data(), filter.field);
     const target = filter.value;
     switch (filter.op) {
       case '==': return JSON.stringify(serialize(actual)) === JSON.stringify(serialize(target)) || actual === target;
@@ -109,8 +109,8 @@
     if (!orderings.length) return rows.sort((a, b) => a.id.localeCompare(b.id));
     return rows.sort((a, b) => {
       for (const item of orderings) {
-        const av = item.field === '__name__' || item.field === '__document_id__' ? a.id : getField(a.data, item.field);
-        const bv = item.field === '__name__' || item.field === '__document_id__' ? b.id : getField(b.data, item.field);
+        const av = item.field === '__name__' || item.field === '__document_id__' ? a.id : getField(a.data(), item.field);
+        const bv = item.field === '__name__' || item.field === '__document_id__' ? b.id : getField(b.data(), item.field);
         const result = compareValues(av, bv);
         if (result) return item.direction === 'desc' ? -result : result;
       }

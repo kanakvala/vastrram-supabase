@@ -4,10 +4,18 @@ import vm from 'node:vm';
 import { getFirestoreCompat } from '../netlify/functions/_shared/supabase-firestore-compat.mjs';
 import assert from 'node:assert/strict';
 
-const source = await readFile(new URL('../assets/vastrram-supabase-compat.v2.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../assets/vastrram-supabase-compat.v3.js', import.meta.url), 'utf8');
 const calls = [];
 const listeners = [];
 const cache = new Map();
+// Representative rows for payment-history queries. These mimic the imported JSONB documents.
+const queryRows = [
+  { path: 'paymentAllocations/PAY-TEST-400__O-SVMNZN', collection_path: 'paymentAllocations', doc_id: 'PAY-TEST-400__O-SVMNZN', data: { paymentId: 'PAY-TEST-400', customerId: 'C-V7DVYM', orderId: 'O-SVMNZN', amount: 400, allocationType: 'PAYMENT' }, version: 1 },
+  { path: 'paymentAllocations/PAY-OTHER-300__O-OTHER', collection_path: 'paymentAllocations', doc_id: 'PAY-OTHER-300__O-OTHER', data: { paymentId: 'PAY-OTHER-300', customerId: 'C-OTHER', orderId: 'O-OTHER', amount: 300, allocationType: 'PAYMENT' }, version: 1 },
+  { path: 'payments/PAY-TEST-400', collection_path: 'payments', doc_id: 'PAY-TEST-400', data: { paymentId: 'PAY-TEST-400', customerId: 'C-V7DVYM', orderId: 'O-SVMNZN', amount: 400, paymentMode: 'UPI' }, version: 1 },
+  { path: 'payments/PAY-TEST-900', collection_path: 'payments', doc_id: 'PAY-TEST-900', data: { paymentId: 'PAY-TEST-900', customerId: 'C-V7DVYM', orderId: 'O-OTHER', amount: 900, paymentMode: 'Cash' }, version: 1 },
+  { path: 'payments/PAY-OTHER-300', collection_path: 'payments', doc_id: 'PAY-OTHER-300', data: { paymentId: 'PAY-OTHER-300', customerId: 'C-OTHER', orderId: 'O-OTHER', amount: 300, paymentMode: 'UPI' }, version: 1 }
+];
 const localStorage = {
   get length() { return cache.size; },
   key(index) { return [...cache.keys()][index] ?? null; },
@@ -24,7 +32,16 @@ function makeBuilder(table) {
     select(value) { state.select = value; return builder; },
     eq(field, value) { state.clauses.push([field, value]); return builder; },
     order(field, options) { state.order = [field, options]; return builder; },
-    range(from, to) { state.range = [from, to]; calls.push(['range', table, from, to]); return Promise.resolve({ data: [], error: null }); },
+    range(from, to) {
+      state.range = [from, to];
+      calls.push(['range', table, from, to]);
+      let rows = queryRows.filter(row => state.clauses.every(([field, value]) => row[field] === value));
+      if (state.order) {
+        const [field, options] = state.order;
+        rows = [...rows].sort((a, b) => String(a[field] ?? '').localeCompare(String(b[field] ?? '')) * (options?.ascending === false ? -1 : 1));
+      }
+      return Promise.resolve({ data: rows.slice(from, to + 1), error: null });
+    },
     maybeSingle() { state.single = true; return Promise.resolve({ data: { path: 'customers/C-000001', collection_path: 'customers', doc_id: 'C-000001', data: { name: 'Test Customer', createdAt: { __vastrramBackupType: 'timestamp', seconds: 1700000000, nanoseconds: 0 } }, version: 3 }, error: null }); }
   };
   return builder;
@@ -72,7 +89,7 @@ const windowObject = {
   }
 };
 const sandbox = { window: windowObject, localStorage, console, Promise, Map, Set, Date, Math, JSON, Error, URL, Uint8Array, Number, String, Object, Array, RegExp };
-vm.runInNewContext(source, sandbox, { filename: 'vastrram-supabase-compat.v2.js' });
+vm.runInNewContext(source, sandbox, { filename: 'vastrram-supabase-compat.v3.js' });
 
 assert.equal(windowObject.VASTRRAM_SUPABASE_READY, true, 'adapter initializes with a valid public project config');
 const auth = windowObject.auth;
@@ -95,6 +112,24 @@ await assert.rejects(() => db.collection('customers').doc('C-000001').get(), /Si
 await auth.signInWithEmailAndPassword('admin@example.invalid', 'not-a-real-password');
 assert.equal(auth.currentUser.uid, '00000000-0000-4000-8000-000000000001');
 assert.equal(await auth.currentUser.getIdToken(), 'access-token');
+
+// Regression coverage for the filtered reads used by all payment-history views.
+// The order history reads allocations/payments by orderId; the customer popup reads
+// receipts/allocations by customerId; sorting must use the decoded document data.
+const orderAllocations = await db.collection('paymentAllocations').where('orderId', '==', 'O-SVMNZN').get();
+assert.equal(orderAllocations.size, 1, 'order history must find the matching payment allocation');
+assert.equal(orderAllocations.docs[0].data().amount, 400);
+const orderPayments = await db.collection('payments').where('orderId', '==', 'O-SVMNZN').get();
+assert.equal(orderPayments.size, 1, 'order history must find the receipt linked to the order');
+assert.equal(orderPayments.docs[0].id, 'PAY-TEST-400');
+const customerPayments = await db.collection('payments').where('customerId', '==', 'C-V7DVYM').get();
+assert.equal(customerPayments.size, 2, 'customer history must find all receipts for the customer and exclude other customers');
+const orderedCustomerPayments = await db.collection('payments').where('customerId', '==', 'C-V7DVYM').orderBy('amount', 'desc').get();
+assert.equal(orderedCustomerPayments.docs[0].id, 'PAY-TEST-900', 'orderBy must sort by document field data, not the data() method');
+const customerAllocations = await db.collection('paymentAllocations').where('customerId', '==', 'C-V7DVYM').get();
+assert.equal(customerAllocations.size, 1, 'customer history must find the customer-linked allocation');
+const paymentAllocations = await db.collection('paymentAllocations').where('paymentId', '==', 'PAY-TEST-400').get();
+assert.equal(paymentAllocations.size, 1, 'payment detail history must find allocations by paymentId');
 
 // Existing Firestore-compatible reads, create-only writes, batches and transactions route to Supabase.
 const customer = await db.collection('customers').doc('C-000001').get();
@@ -156,5 +191,6 @@ assert.deepEqual((await import('../netlify/functions/_shared/supabase-firestore-
 console.log('VastrRam Supabase adapter smoke test passed.');
 console.log('- Anonymous customer links use path-limited RPCs.');
 console.log('- Admin sign-in/session token mapping works.');
-console.log('- Document, batch, transaction, Realtime and server transaction.create() interfaces initialize.');
+console.log('- Payment-history equality filters and field ordering return the expected documents.');
+console.log('- Document, batch, transaction, Realtime and server transaction.create() interfaces initialize.')
 console.log('- Sign-out removes adapter cache keys.');

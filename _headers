@@ -42,7 +42,7 @@
 /assets/*.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
-/assets/vastrram-supabase-compat.v2.js
+/assets/vastrram-supabase-compat.v3.js
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/vastrram-supabase-config.js
