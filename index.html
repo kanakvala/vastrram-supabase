@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f7fc"><meta name="vastrram-build" content="v328-production-clean"><meta name="description" content="Vastrrambymonika customer and order management dashboard">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f7fc"><meta name="vastrram-build" content="v337-stage6-refunds-cancellation"><meta name="description" content="Vastrrambymonika customer and order management dashboard">
 <script>
 // Detect customer-facing hash links before the browser can paint the admin login form.
 // Owner invoices carry ownerBill and remain behind Supabase Auth administrator authentication.
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="application-name" content="VastrRam">
 
-<link rel="preload" href="/assets/vastrram-styles.v325.css" as="style"><link rel="stylesheet" href="/assets/vastrram-styles.v325.css">
+<link rel="preload" href="/assets/vastrram-styles.v337.css" as="style"><link rel="stylesheet" href="/assets/vastrram-styles.v337.css">
 
 
 
@@ -496,13 +496,13 @@
    <button type="button" id="addOrderBtn" class="orders-add-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add order</span></button>
   </header>
   <div class="toolbar"><input id="orderSearch" placeholder="Search customer or order"><input type="hidden" id="orderStatusFilter" value=""><input type="hidden" id="paymentStatusFilter" value=""><div class="status-filter-wrap">
-<div class="status-filter-group" data-filter-group="order"><span class="filter-label">Order</span><button type="button" class="active" data-value="">All</button><button type="button" data-value="Pending">Pending</button><button type="button" data-value="Completed">Completed</button></div>
+<div class="status-filter-group" data-filter-group="order"><span class="filter-label">Order</span><button type="button" class="active" data-value="">All</button><button type="button" data-value="Pending">Pending</button><button type="button" data-value="Completed">Completed</button><button type="button" data-value="Cancelled">Cancelled</button></div>
 <div class="status-filter-group" data-filter-group="payment"><span class="filter-label">Payment</span><button type="button" class="active" data-value="">All</button><button type="button" data-value="unpaid">Unpaid / Partial</button><button type="button" data-value="Paid">Paid</button></div>
 </div><select id="paymentModeFilter" aria-label="Filter by payment mode" title="Filter by payment mode"><option value="" selected>All modes</option><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Cash + UPI">Cash + UPI</option></select><input id="monthFilter" type="month" title="Filter by month"><label class="date-filter-label">From <input id="fromDate" type="date" title="Filter from order date"></label><label class="date-filter-label">To <input id="toDate" type="date" title="Filter to order date"></label></div>
 <div class="orders-v238-toolbar" aria-label="Order filters">
  <label class="orders-v238-search"><span class="orders-v238-filter-icon" aria-hidden="true">⌕</span><input id="ordersCardSearch" type="search" placeholder="Search customer, mobile, order, temple or festival" autocomplete="off"></label>
  <div class="orders-v238-filter-grid">
-  <label><span>Order</span><select id="ordersCardStatus"><option value="">All orders</option><option value="Pending">Pending</option><option value="Completed">Completed</option></select></label>
+  <label><span>Order</span><select id="ordersCardStatus"><option value="">All orders</option><option value="Pending">Pending</option><option value="Completed">Completed</option><option value="Cancelled">Cancelled</option></select></label>
   <label><span>Payment</span><select id="ordersCardPayment"><option value="">All payments</option><option value="unpaid">Unpaid / Partial</option><option value="Paid">Paid</option></select></label>
   <label><span>Mode</span><select id="ordersCardMode" aria-label="Filter by payment mode"><option value="" selected>All modes</option><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Cash + UPI">Cash + UPI</option></select></label>
   <label><span>Sort</span><select id="ordersCardSort"><option value="priority">Priority</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="value-high">Highest value</option><option value="due-high">Highest due</option><option value="customer">Customer A–Z</option></select></label>
@@ -578,7 +578,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script defer src="/assets/vastrram-supabase-config.js"></script>
 <script defer src="/assets/vastrram-supabase-compat.v3.js"></script>
-<script defer src="/assets/vastrram-app.v335.js"></script>
+<script defer src="/assets/vastrram-app.v337.js"></script>
 <script defer src="/assets/vastrram-delivery-runtime.v309.js"></script>
 <script defer src="/assets/vastrram-themed-dialog-runtime.v309.js"></script>
 
