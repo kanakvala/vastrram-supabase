@@ -1,0 +1,20 @@
+# Dependencies and generated deployment output
+node_modules/
+dist/
+.netlify/
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.supabase.example
+*.pem
+*.key
+service-account*.json
+firebase-adminsdk*.json
+
+# Local operating-system and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+npm-debug.log*

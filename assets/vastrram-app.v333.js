@@ -4692,6 +4692,7 @@ async function deleteVastrRamManualAdvanceDeductionAtomic(entryId){
  return result;
 }
 
+window.openVastrRamDeleteManualAdvanceDeductionDialog=openVastrRamDeleteManualAdvanceDeductionDialog;
 async function recordOrderPayment(order,receivedAmount,capture={}){
  const amount=Number(receivedAmount);if(!Number.isFinite(amount)||amount<=0)throw new Error('Enter an amount received greater than zero.');
  const snap=await db.collection('orders').doc(String(order.id)).get();if(!snap.exists)throw new Error('Order not found.');
@@ -4946,6 +4947,7 @@ async function openVastrRamEditManualAdvanceDeductionDialog(entryId,afterSave=nu
  $('v206EditDeductionAmount').addEventListener('input',()=>{const next=Number($('v206EditDeductionAmount').value||0),delta=next-vastrramPaiseToRupees(state.amountPaise);$('v206EditDeductionPreview').innerHTML=`<span>New deduction <b>${money(next)}</b></span><span>Advance balance change <b>${delta>0?'−':delta<0?'+':''}${money(Math.abs(delta))}</b></span>`;});
  $('v206EditDeductionForm').onsubmit=async event=>{event.preventDefault();const data=new FormData(event.currentTarget),button=$('v206EditDeductionSave');button.disabled=true;button.textContent='Saving…';try{const result=await editVastrRamManualAdvanceDeductionAtomic({entryId,amount:data.get('amount'),paymentMode:data.get('paymentMode'),transactionId:data.get('transactionId'),date:data.get('date'),time:data.get('time')});restorePreviousModal();if(typeof afterSave==='function')await afterSave(result,'edit-deduction');}catch(error){button.disabled=false;button.textContent='Save changes';alert(error.message||'Could not edit this advance deduction.');}};
 }
+window.openVastrRamEditManualAdvanceDeductionDialog=openVastrRamEditManualAdvanceDeductionDialog;
 async function openVastrRamDeleteManualAdvanceDeductionDialog(entryId,afterSave=null){
  const entrySnap=await db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.advanceLedger).doc(String(entryId)).get();if(!entrySnap.exists)throw new Error('Advance deduction record was not found.');
  const customerId=String(entrySnap.data()?.customerId||''),ledgerSnap=await db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.advanceLedger).where('customerId','==',customerId).get();
@@ -5093,7 +5095,7 @@ const loadCustomerPaymentHistory=async()=>{
     const historyPayment=isPayment?paymentMap.get(String(event.paymentId||'')):null;
     const receiptHasAppliedAndReturned=isPayment&&vastrramReceiptHasAppliedAndReturnedAdvance(event.paymentId,historyPayment||{}, {advanceAllocations:allocations,advanceLedger:ledger});
     const canPermanentlyDeleteCustomerReceipt=isPayment&&vastrramCanPermanentlyDeleteStandalonePayment(historyPayment,allocations,ledger);
-    const hasActions=isPayment&&event.status==='Active'&&!receiptHasAppliedAndReturned;
+    const activePayment=cpStatusKey(event.status)==='active';const hasActions=isPayment&&activePayment&&(!receiptHasAppliedAndReturned||event.isAdvanceReceipt);
     const paymentActionRow=(hasActions||canPermanentlyDeleteCustomerReceipt)?`<div class="v171-history-actions-visible v206-deduction-actions">${hasActions?`<button type="button" class="v169-history-action is-edit" data-customer-history-action="${event.isAdvanceReceipt?'edit-source':'edit'}" data-payment-id="${esc(event.paymentId)}">Edit receipt</button><button type="button" class="v169-history-action is-delete" data-customer-history-action="${event.isAdvanceReceipt?'delete-source':'delete'}" data-payment-id="${esc(event.paymentId)}">Delete receipt</button>`:''}${canPermanentlyDeleteCustomerReceipt?`<button type="button" class="v169-history-action is-delete cp-permanent-delete-unused" data-customer-history-action="permanent-delete" data-payment-id="${esc(event.paymentId)}" title="Permanently delete this unused receipt">Permanently delete unused receipt</button>`:''}</div>`:'';
     const manualDeductionActionRow=event.isManualDeduction&&event.kind==='debit'?`<div class="v171-history-actions-visible v206-deduction-actions"><button type="button" class="v169-history-action is-edit" data-customer-history-action="edit-deduction" data-entry-id="${esc(event.entryId)}">Edit deduction</button><button type="button" class="v169-history-action is-delete" data-customer-history-action="delete-deduction" data-entry-id="${esc(event.entryId)}">Delete deduction</button></div>`:'';
     const advanceActionRow=event.kind==='applied'&&event.advanceAllocations?.length?`<div class="v171-history-actions-visible v202-advance-actions">${event.advanceAllocations.map(row=>`<button type="button" class="v169-history-action is-restore" data-customer-history-action="return-advance" data-allocation-id="${esc(row.id||row.allocationId||'')}" data-order-id="${esc(row.orderId||'')}">↩ Back to advance · ${esc(orderMap.get(String(row.orderId||''))?.orderNo||row.orderId||'bill')}</button>`).join('')}</div>`:'';
@@ -5168,11 +5170,11 @@ const loadCustomerPaymentHistory=async()=>{
     return;
    }
    if(action==='edit-deduction'){
-    await openVastrRamEditManualAdvanceDeductionDialog(entryId,result=>afterChange(result,'edit-deduction'));
+    await window.openVastrRamEditManualAdvanceDeductionDialog(entryId,result=>afterChange(result,'edit-deduction'));
     return;
    }
    if(action==='delete-deduction'){
-    await openVastrRamDeleteManualAdvanceDeductionDialog(entryId,result=>afterChange(result,'delete-deduction'));
+    await window.openVastrRamDeleteManualAdvanceDeductionDialog(entryId,result=>afterChange(result,'delete-deduction'));
     return;
    }
    if(action==='return-advance'){
@@ -6115,7 +6117,7 @@ function cpFormatGlobalPaymentCard(row){
  const transactionMini=String(row.mode||'').toLowerCase()==='upi'&&txn?`<div class="v215-history-transaction-card"><small>TRANSACTION ID</small><b>${esc(txn)}</b></div>`:'';
  const receiptHasAppliedAndReturned=vastrramReceiptHasAppliedAndReturnedAdvance(row.id,payment);
  const canPermanentlyDelete=cpCanPermanentlyDeleteUnlinkedPayment(row);
- const hasActions=rawStatus==='Active'&&!receiptHasAppliedAndReturned;
+ const hasActions=key==='active'&&(!receiptHasAppliedAndReturned||isAdvanceReceipt);
  const actions=(hasActions||canPermanentlyDelete)?`<div class="v171-history-actions-visible v206-deduction-actions">${hasActions?`<button type="button" class="v169-history-action is-edit" data-customer-history-action="${isAdvanceReceipt?'edit-source':'edit'}" data-payment-id="${esc(row.id)}">Edit receipt</button><button type="button" class="v169-history-action is-delete" data-customer-history-action="${isAdvanceReceipt?'delete-source':'delete'}" data-payment-id="${esc(row.id)}">Delete receipt</button>`:''}${canPermanentlyDelete?`<button type="button" class="v169-history-action is-delete cp-permanent-delete-unused" data-customer-history-action="permanent-delete" data-payment-id="${esc(row.id)}" title="Permanently delete this unused receipt">Permanently delete unused receipt</button>`:''}</div>`:'';
  const greyHistory=isVoided;
  const activeAdvanceReceipt=isAdvanceReceipt&&!greyHistory&&!isReallocated&&key==='active';
@@ -7507,11 +7509,11 @@ centralPaymentHistoryList?.addEventListener('click',async event=>{
    return;
   }
   if(action==='edit-deduction'){
-   await openVastrRamEditManualAdvanceDeductionDialog(entryId,async result=>{await cpRefreshAfterHistoryAction(result);status(result?.unchanged?'No changes detected. Previous timestamps were preserved.':'Advance deduction updated.','appStatus');});
+   await window.openVastrRamEditManualAdvanceDeductionDialog(entryId,async result=>{await cpRefreshAfterHistoryAction(result);status(result?.unchanged?'No changes detected. Previous timestamps were preserved.':'Advance deduction updated.','appStatus');});
    return;
   }
   if(action==='delete-deduction'){
-   await openVastrRamDeleteManualAdvanceDeductionDialog(entryId,async result=>{await cpRefreshAfterHistoryAction(result);status(`${money(result.amount||0)} returned to customer advance. Deduction retained in history.`, 'appStatus');});
+   await window.openVastrRamDeleteManualAdvanceDeductionDialog(entryId,async result=>{await cpRefreshAfterHistoryAction(result);status(`${money(result.amount||0)} returned to customer advance. Deduction retained in history.`, 'appStatus');});
    return;
   }
   if(action==='return-advance'){

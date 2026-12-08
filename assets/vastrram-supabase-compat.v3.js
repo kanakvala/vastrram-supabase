@@ -206,6 +206,63 @@
     isEqual(other) { return !!other && this.path === other.path; }
   }
 
+  // All Firestore-compatible collection listeners observe the same physical
+  // PostgreSQL table. Share one Supabase Realtime channel and fan table events
+  // out to the matching collection paths instead of opening one channel per
+  // collection listener. This reduces channel joins and prevents one collection
+  // (for example advanceBalances) from failing independently under join limits.
+  const activeSnapshotListeners = new Set();
+  let sharedRealtimeChannel = null;
+  let sharedRealtimeClient = null;
+
+  function ensureSharedRealtimeChannel() {
+    const c = requireClient();
+    if (sharedRealtimeChannel && sharedRealtimeClient === c) return;
+    if (sharedRealtimeChannel && sharedRealtimeClient) {
+      try { sharedRealtimeClient.removeChannel(sharedRealtimeChannel); } catch (_) { /* best effort */ }
+    }
+    const channel = c.channel('vastrram-documents-live-v1');
+    let hasEverSubscribed = false;
+    sharedRealtimeChannel = channel;
+    sharedRealtimeClient = c;
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'vastrram_documents' }, payload => {
+        const changedRow = payload?.new?.collection_path ? payload.new : payload?.old;
+        const changedPath = changedRow?.collection_path;
+        if (!changedPath) return;
+        for (const listener of [...activeSnapshotListeners]) {
+          if (listener.active && listener.path === changedPath) void listener.refresh();
+        }
+      })
+      .subscribe(state => {
+        if (sharedRealtimeChannel !== channel) return;
+        if (state === 'SUBSCRIBED') {
+          // Every listener performs its own initial read. After the first join,
+          // refresh on subsequent reconnects to cover changes during downtime.
+          if (hasEverSubscribed) {
+            for (const listener of [...activeSnapshotListeners]) if (listener.active) void listener.refresh();
+          }
+          hasEverSubscribed = true;
+          return;
+        }
+        if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(state)) {
+          const error = new Error('Supabase Realtime subscription failed (' + state + ') for vastrram_documents. Confirm the table is in the supabase_realtime publication and REPLICA IDENTITY is FULL.');
+          for (const listener of [...activeSnapshotListeners]) {
+            if (listener.active && typeof listener.error === 'function') listener.error(error);
+          }
+        }
+      });
+  }
+
+  function releaseSharedRealtimeChannelIfIdle() {
+    if (activeSnapshotListeners.size || !sharedRealtimeChannel) return;
+    const channel = sharedRealtimeChannel;
+    const c = sharedRealtimeClient;
+    sharedRealtimeChannel = null;
+    sharedRealtimeClient = null;
+    if (c) { try { void c.removeChannel(channel); } catch (_) { /* best effort */ } }
+  }
+
   class Query {
     constructor(path, filters = [], orderings = [], max = null, cursor = null) {
       this.path = String(path || '').replace(/^\/+|\/+$/g, '');
@@ -295,23 +352,31 @@
       return new QuerySnapshot(docs);
     }
     onSnapshot(next, error) {
-      const c = requireClient();
       let active = true;
-      let channel = null;
-      const refresh = () => this.get().then(snapshot => { if (active) next(snapshot); }).catch(err => { if (active && typeof error === 'function') error(err); });
-      void refresh();
-      channel = c.channel('vfs-' + Math.random().toString(36).slice(2))
-        // Subscribe without a server-side filter: Postgres DELETE events are not
-        // filterable by Supabase Realtime. With REPLICA IDENTITY FULL enabled,
-        // inspect old/new row data locally so deletes refresh the correct view.
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'vastrram_documents' }, payload => {
-          const changedRow = payload?.new?.collection_path ? payload.new : payload?.old;
-          if (changedRow?.collection_path === this.path) void refresh();
-        })
-        .subscribe(state => {
-          if (state === 'CHANNEL_ERROR' && active && typeof error === 'function') error(new Error('Supabase Realtime subscription failed for ' + this.path + '. Check that vastrram_documents is enabled in the supabase_realtime publication.'));
-        });
-      return () => { active = false; if (channel) c.removeChannel(channel); };
+      const listener = {
+        path: this.path,
+        active: true,
+        error,
+        refresh: () => this.get()
+          .then(snapshot => { if (active) next(snapshot); })
+          .catch(err => { if (active && typeof error === 'function') error(err); })
+      };
+      activeSnapshotListeners.add(listener);
+      try {
+        ensureSharedRealtimeChannel();
+      } catch (err) {
+        if (typeof error === 'function') error(err);
+      }
+      // Initial read is always performed from PostgREST; Realtime only signals
+      // when the collection should be read again.
+      void listener.refresh();
+      return () => {
+        if (!active) return;
+        active = false;
+        listener.active = false;
+        activeSnapshotListeners.delete(listener);
+        releaseSharedRealtimeChannelIfIdle();
+      };
     }
   }
   class CollectionReference extends Query {
