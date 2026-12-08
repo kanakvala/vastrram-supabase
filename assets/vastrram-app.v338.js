@@ -1549,7 +1549,6 @@ function renderDashboard(){
  const previousDate=new Date(now.getFullYear(),now.getMonth()-1,1);
  const previousMonthKey=previousDate.getFullYear()+'-'+String(previousDate.getMonth()+1).padStart(2,'0');
 
- const activeOrders=orders.filter(o=>String(o.orderStatus||'').trim().toLowerCase()!=='cancelled'&&o.cancelled!==true);
  const monthKeyFor=value=>{
   if(!value)return '';
   if(value&&typeof value.toDate==='function')value=value.toDate();
@@ -1566,17 +1565,17 @@ function renderDashboard(){
  };
  const orderMonth=o=>monthKeyFor(o.createdDate||o.date);
  const customerMonth=c=>monthKeyFor(c.createdAt||c.createdDate||c.date);
- const monthOrders=activeOrders.filter(o=>orderMonth(o)===monthKey);
- const previousOrders=activeOrders.filter(o=>orderMonth(o)===previousMonthKey);
+ const monthOrders=orders.filter(o=>orderMonth(o)===monthKey);
+ const previousOrders=orders.filter(o=>orderMonth(o)===previousMonthKey);
  // The monthly completion target is based on expected delivery date, not order creation date.
- const monthDeliveryOrders=activeOrders.filter(o=>monthKeyFor(o.deliveryDate)===monthKey);
+ const monthDeliveryOrders=orders.filter(o=>monthKeyFor(o.deliveryDate)===monthKey);
  const monthCompleted=monthDeliveryOrders.filter(o=>String(o.orderStatus||'').toLowerCase()==='completed').length;
  const monthSales=monthOrders.reduce((sum,o)=>sum+Number(o.amount||0),0);
  const previousMonthSales=previousOrders.reduce((sum,o)=>sum+Number(o.amount||0),0);
 
- const totalSales=activeOrders.reduce((sum,o)=>sum+Number(o.amount||0),0);
- const totalReceived=activeOrders.reduce((sum,o)=>sum+Number(o.paidAmount||0),0);
- const totalRemaining=activeOrders.reduce((sum,o)=>sum+orderOutstandingAmount(o),0);
+ const totalSales=orders.reduce((sum,o)=>sum+Number(o.amount||0),0);
+ const totalReceived=orders.reduce((sum,o)=>sum+Number(o.paidAmount||0),0);
+ const totalRemaining=orders.reduce((sum,o)=>sum+orderOutstandingAmount(o),0);
  const totalAdvance=customers.reduce((sum,c)=>sum+Math.max(0,Number(c.advanceBalance||0)),0);
 
  $('mCustomers').textContent=customers.length;
@@ -1631,7 +1630,7 @@ function renderDashboard(){
   const d=new Date(now.getFullYear(),now.getMonth()-i,1);
   months.push({key:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),label:d.toLocaleString('en-IN',{month:'short'})+' '+String(d.getFullYear()).slice(-2),sum:0});
  }
- activeOrders.forEach(o=>{
+ orders.forEach(o=>{
   const month=months.find(item=>item.key===orderMonth(o));
   if(month)month.sum+=Number(o.amount||0);
  });
@@ -1659,8 +1658,8 @@ function renderDashboard(){
  const startOfToday=new Date(now.getFullYear(),now.getMonth(),now.getDate());
  const dayDiffForDashboard=dayDiff;
  const deliveryWindow=Math.max(0,Number(dashboardPrefs.deliveryWindowDays??7)),overdueWindow=Math.max(0,Number(dashboardPrefs.overdueAfterDays??7));
- const pending=activeOrders.filter(o=>{if((o.orderStatus||'Pending')==='Completed'||!o.deliveryDate)return false;const left=dayDiffForDashboard(o.deliveryDate);return left!==null&&left<=deliveryWindow;}).sort((a,b)=>String(a.deliveryDate).localeCompare(String(b.deliveryDate)));
- const overduePayments=activeOrders.filter(o=>isOverduePaymentOrder(o,overdueWindow)).sort((a,b)=>(daysSinceDate(b.completedDate)||0)-(daysSinceDate(a.completedDate)||0));
+ const pending=orders.filter(o=>{if((o.orderStatus||'Pending')==='Completed'||!o.deliveryDate)return false;const left=dayDiffForDashboard(o.deliveryDate);return left!==null&&left<=deliveryWindow;}).sort((a,b)=>String(a.deliveryDate).localeCompare(String(b.deliveryDate)));
+ const overduePayments=orders.filter(o=>isOverduePaymentOrder(o,overdueWindow)).sort((a,b)=>(daysSinceDate(b.completedDate)||0)-(daysSinceDate(a.completedDate)||0));
  const dashboardCardItems=o=>{
   const items=orderItems(o);
   const names=items.map(item=>String(item.name||'Item').trim()).filter(Boolean);
@@ -1720,8 +1719,8 @@ function renderDashboard(){
  if(overdueDescription)overdueDescription.textContent=`Showing completed orders with an unpaid balance for ${overdueWindow} day(s) or more.`;
  $('dashboardPending').innerHTML=pending.map(pendingCard).join('')||dashboardSectionEmptyState('upcoming','◷','No pending deliveries','Pending orders due within the configured delivery window will appear here, including overdue deliveries.');
  $('dashboardOverduePayments').innerHTML=overduePayments.map(overduePaymentCard).join('')||dashboardSectionEmptyState('overdue','◷','No overdue unpaid orders','Completed orders with an unpaid balance beyond the overdue threshold will appear here.');
- const readyToShip=activeOrders.filter(o=>isOrderCompleted(o)&&deliveryStatusOf(o)==='Ready to ship').sort((a,b)=>String(a.deliveryDate||'9999-12-31').localeCompare(String(b.deliveryDate||'9999-12-31')));
- const shippedOrders=activeOrders.filter(o=>isOrderCompleted(o)&&deliveryStatusOf(o)==='Shipped').sort((a,b)=>String(a.deliveryDate||'9999-12-31').localeCompare(String(b.deliveryDate||'9999-12-31')));
+ const readyToShip=orders.filter(o=>isOrderCompleted(o)&&deliveryStatusOf(o)==='Ready to ship').sort((a,b)=>String(a.deliveryDate||'9999-12-31').localeCompare(String(b.deliveryDate||'9999-12-31')));
+ const shippedOrders=orders.filter(o=>isOrderCompleted(o)&&deliveryStatusOf(o)==='Shipped').sort((a,b)=>String(a.deliveryDate||'9999-12-31').localeCompare(String(b.deliveryDate||'9999-12-31')));
  const shippingCard=o=>{const c=customers.find(x=>String(x.id)===String(o.customerId))||{},items=dashboardCardItems(o),balance=orderOutstandingAmount(o),stage=deliveryStatusOf(o),paid=Math.max(0,Number(o.paidAmount||0)),paymentStatus=o.paymentStatus||(balance<=0?'Paid':paid>0?'Partially Paid':'Unpaid'),stageClass=stage==='Shipped'?'delivery-stage-shipped':'delivery-stage-ready';return `<article id="dashboard-order-${esc(o.id)}" data-dashboard-order-card="${esc(o.id)}" data-order-id="${esc(o.id)}" data-order-no="${esc(o.orderNo||'')}" data-order-number="${esc(o.orderNumber||'')}" class="dash-order-card shipping-pipeline-card ${stageClass}"><div class="dash-card-top"><div class="dash-card-icon shipping-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M16 10v4h6"/></svg></div><div class="dash-card-heading"><b>${esc(c.name||'Customer')}</b><span>${esc(o.orderNo||o.id)}</span></div><span class="dash-age-badge shipping-stage-badge">${esc(stage)}</span></div><div class="dash-card-details"><div class="dash-detail-cell"><small>Delivery Date</small><b>${esc(displayDate(o.deliveryDate||'')||'Not set')}</b></div><div class="dash-detail-cell"><small>Order value</small><b>${money(o.amount||0)}</b></div></div><div class="dash-product-info"><small>Order items · ${items.quantity} pcs</small><b>${esc(items.text)}</b></div>${stage==='Shipped'?`<div class="shipping-pipeline-tracking">${o.deliveryPartner?`<span>Partner: <b>${esc(o.deliveryPartner)}</b></span>`:''}${o.trackingId?`<span>Tracking: <b>${esc(o.trackingId)}</b></span>`:''}</div>`:''}<div class="dash-balance-row"><span><i class="dash-balance-dot"></i> Payment status · ${esc(paymentStatus)}</span><strong>${money(balance)}</strong></div><div class="dash-card-actions"><button type="button" class="dash-primary" data-order-action="details" data-id="${esc(o.id)}">Order details</button><button type="button" class="dash-shipping-update" data-order-action="delivery" data-id="${esc(o.id)}">Update Delivery</button><button type="button" class="dash-delivery-whatsapp" data-order-action="delivery-whatsapp" data-id="${esc(o.id)}">Share tracking</button></div></article>`;};
  const queueMount=$('dashboardShippingQueue'),queueOrders=[...readyToShip,...shippedOrders];
  if(queueMount)queueMount.innerHTML=queueOrders.map(shippingCard).join('')||dashboardSectionEmptyState('shipping','✓','No orders ready to ship','Completed orders waiting for dispatch or already with a delivery partner will appear here.');
@@ -1974,7 +1973,6 @@ function daysSinceDate(value){
  return daysUntil===null?null:-daysUntil;
 }
 function orderOutstandingAmount(o){
- if(String(o?.orderStatus||'').trim().toLowerCase()==='cancelled'||o?.cancelled===true)return 0;
  const amount=Number(o&&o.amount||0),paid=Number(o&&o.paidAmount||0);
  return Math.max(0,amount-paid);
 }
@@ -4565,9 +4563,7 @@ async function syncPublicCustomerAccount(customerId){
   customerData.publicAccountToken=token;
  }
  const orderSnap=await db.collection('orders').where('customerId','==',String(customerId)).get();
- const invoices=orderSnap.docs.filter(doc=>{
-  const row=doc.data()||{};return String(row.orderStatus||'').trim().toLowerCase()!=='cancelled'&&row.cancelled!==true;
- }).map(doc=>{
+ const invoices=orderSnap.docs.map(doc=>{
   const x=doc.data()||{},amount=Number(x.amount||0),paid=Math.max(0,Number(x.paidAmount||0)),balance=Math.max(0,amount-paid);
   return {id:doc.id,order:{
    id:doc.id,orderNo:String(x.orderNo||doc.id),customerId:String(customerId),
@@ -4651,44 +4647,6 @@ async function deductVastrRamCustomerAdvanceAtomic(customerId,amount,dateTime={}
  return vastrramPaiseToRupees(nextBalancePaise);
 }
 
-// Stage 6: an actual Cash/UPI refund paid out from the customer's available advance.
-// Original receipts are never altered; the refund is a new source-attributed DEBIT.
-async function refundVastrRamCustomerAdvanceAtomic(customerId,amount,dateTime={}){
- if(!auth.currentUser)throw new Error('Admin sign-in is required to refund customer advance.');
- const id=String(customerId||'').trim();if(!id)throw new Error('Select a customer.');
- const amountPaise=vastrramMoneyToPaise(amount,'Advance refund');if(amountPaise<=0)throw new Error('Enter a refund amount greater than zero.');
- const paymentMode=String(dateTime.paymentMode||'Cash').trim();if(!['Cash','UPI'].includes(paymentMode))throw new Error('Choose Cash or UPI as the refund mode.');
- const transactionId=paymentMode==='UPI'?vastrramNormalizeUtr(dateTime.transactionId):'';
- if(paymentMode==='UPI'&&!transactionId)throw new Error('Enter the UPI refund transaction/reference ID.');
- if(transactionId)await vastrramAssertUtrNotRecorded(transactionId);
- await ensureVastrRamLegacyAdvanceOpeningEntry(id);
- let occurredAt;
- if(dateTime.date&&dateTime.time)occurredAt=parseVastrRamISTDateTime(dateTime.date,dateTime.time);
- else{await syncVastrRamTrustedClock();occurredAt=getVastrRamTrustedNow();}
- const dateISO=formatVastrRamISTDate(occurredAt),timeIST=formatVastrRamISTTime(occurredAt);
- const sourcePlan=await vastrramBuildAdvanceSourceAllocations(id,[{amount:vastrramPaiseToRupees(amountPaise)}]);
- const sourcePayments=sourcePlan.sourceAllocations?.[0]||[];
- const entryId=`ADV-REFUND-${createVastrRamPaymentId(occurredAt).slice(4)}`;
- const customerRef=db.collection('customers').doc(id),balanceRef=db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.advanceBalances).doc(id);
- const entryRef=db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.advanceLedger).doc(entryId),eventRef=db.collection('paymentHistoryEvents').doc(entryId);
- const serverAt=firebase.firestore.FieldValue.serverTimestamp();let nextBalancePaise=0;
- await db.runTransaction(async transaction=>{
-  const [customerSnap,balanceSnap,entrySnap,eventSnap]=await Promise.all([transaction.get(customerRef),transaction.get(balanceRef),transaction.get(entryRef),transaction.get(eventRef)]);
-  if(!customerSnap.exists)throw new Error('Customer record was not found.');
-  if(!balanceSnap.exists)throw new Error('Customer advance balance is not initialized. Refresh and retry.');
-  if(entrySnap.exists||eventSnap.exists)throw new Error('A duplicate advance refund reference was detected. Refresh and retry.');
-  const balanceData=balanceSnap.data()||{},availablePaise=Number.isInteger(balanceData.balancePaise)?balanceData.balancePaise:vastrramMoneyToPaise(balanceData.balance||0,'Available advance');
-  if(availablePaise!==sourcePlan.remainingPaise+amountPaise)throw new Error('Customer advance changed while preparing the refund. Refresh and retry.');
-  if(amountPaise>availablePaise)throw new Error(`Refund cannot exceed available advance of ${money(vastrramPaiseToRupees(availablePaise))}.`);
-  nextBalancePaise=availablePaise-amountPaise;const nextBalance=vastrramPaiseToRupees(nextBalancePaise);
-  transaction.set(entryRef,{entryId,customerId:id,entryType:'DEBIT',amount:vastrramPaiseToRupees(amountPaise),source:'CUSTOMER_ADVANCE_REFUND',paymentMode,transactionId,sourcePayments,paymentDateISO:dateISO,paymentTimeIST:timeIST,timeZone:VASTRRAM_FINANCIAL_TIME_ZONE,occurredAt:firebase.firestore.Timestamp.fromDate(occurredAt),balanceAfter:nextBalance,notes:'Refund paid to customer from available advance. Original advance credits and source attribution are retained.',createdAt:serverAt});
-  transaction.set(eventRef,{eventId:entryId,customerId:id,advanceEntryId:entryId,eventType:'CUSTOMER_ADVANCE_REFUND',amount:vastrramPaiseToRupees(amountPaise),paymentMode,transactionId,paymentDateISO:dateISO,paymentTimeIST:timeIST,createdAt:serverAt});
-  transaction.set(balanceRef,{customerId:id,balance:nextBalance,balancePaise:nextBalancePaise,source:'ADVANCE_LEDGER_PROJECTION',updatedAt:serverAt},{merge:true});
-  transaction.set(customerRef,{advanceBalance:nextBalance,advanceLedgerInitialized:true,advanceUpdatedAt:serverAt,updatedAt:serverAt},{merge:true});
- });
- try{await syncPublicCustomerAccount(id);}catch(syncError){console.warn('Advance refund committed, but public customer account sync was unavailable:',syncError);}
- return {entryId,customerId:id,refunded:vastrramPaiseToRupees(amountPaise),advanceBalance:vastrramPaiseToRupees(nextBalancePaise),paymentMode,transactionId,paymentDateISO:dateISO,paymentTimeIST:timeIST};
-}
 
 function vastrramSplitAdvanceSourcePaymentsFromEnd(sourcePayments=[],amountPaise=0){
  const rows=(Array.isArray(sourcePayments)?sourcePayments:[]).map(row=>({...row,amount:Number(row.amount||0)}));
@@ -5004,7 +4962,6 @@ window.openCustomerSettlement=async customerId=>{
     <div class="customer-advance-modes" role="group" aria-label="Payment action">
      <button type="button" class="active" data-advance-mode="receive" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 12h14"/></svg>Receive payment</button>
      <button type="button" data-advance-mode="deduct" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>Deduct advance</button>
-     <button type="button" data-advance-mode="refund" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4M12 8v4l3 2"/></svg>Refund</button>
     </div>
     <div class="customer-advance-action-copy" id="customerAdvanceModeCopy">Record money received from the customer. The full receipt is added to available advance. Choose which bills to settle separately.</div>
     <div class="customer-advance-entry-grid">
@@ -5135,7 +5092,6 @@ const loadCustomerPaymentHistory=async()=>{
      });
      if(advanceRows.length)continue;
     }
-    else if(type==='DEBIT'&&source==='CUSTOMER_ADVANCE_REFUND'){label='Advance refunded to customer';kind='refund';}
     else if(type==='DEBIT'&&source==='PAYMENT_VOIDED_WITHOUT_ADVANCE'){label='Advance credit reversed';kind='debit';}
     else if(type==='DEBIT'){label='Advance reduced';kind='debit';}
     const date=entry.occurredAt||entry.paymentDateISO||entry.createdAt;
@@ -5145,10 +5101,10 @@ const loadCustomerPaymentHistory=async()=>{
    events.sort((a,b)=>b.sort-a.sort);
    target.innerHTML=events.length?events.map((event,index)=>{
     const isPayment=event.kind==='payment',voided=isPayment&&['VoidedWithoutAdvance','VoidedWithAdvance'].includes(event.status);
-    const tone=voided||event.kind==='applied-void'||event.kind==='debit'||event.kind==='refund'||event.kind==='adjustment'?'negative':event.kind==='debit-voided'||isPayment||event.kind==='credit'||event.kind==='returned'?'positive':event.kind==='applied'?'applied':'negative';
+    const tone=voided||event.kind==='applied-void'||event.kind==='debit'||event.kind==='adjustment'?'negative':event.kind==='debit-voided'||isPayment||event.kind==='credit'||event.kind==='returned'?'positive':event.kind==='applied'?'applied':'negative';
     const prefix=voided||event.kind==='applied-void'?'×':event.kind==='debit-voided'||isPayment||event.kind==='credit'||event.kind==='returned'?'+':'−';
-    const statusLabel=isPayment?(cpStatusKey(event.status)==='reallocated'?'Moved to advance':event.status==='Active'?'Active payment':event.status==='VoidedWithAdvance'?'Voided · returned to advance':event.status==='VoidedWithoutAdvance'?'Voided':'Payment voided'):event.kind==='refund'?'Refund recorded':event.isManualDeduction?(event.kind==='debit-voided'?'Voided · returned to advance':'Deducted from advance'):event.kind==='applied-void'?'Payment voided':event.kind==='debit-voided'?'Voided · returned to advance':event.returned?'Returned to advance':event.kind==='returned'?'Returned to advance':event.kind==='applied'?'Applied':'Recorded';
-    const symbol=event.kind==='payment'?'₹':event.kind==='credit'?'＋':event.kind==='returned'?'↩':event.kind==='applied'?'↗':event.kind==='applied-void'?'×':event.kind==='refund'?'↘':'−';
+    const statusLabel=isPayment?(cpStatusKey(event.status)==='reallocated'?'Moved to advance':event.status==='Active'?'Active payment':event.status==='VoidedWithAdvance'?'Voided · returned to advance':event.status==='VoidedWithoutAdvance'?'Voided':'Payment voided'):event.isManualDeduction?(event.kind==='debit-voided'?'Voided · returned to advance':'Deducted from advance'):event.kind==='applied-void'?'Payment voided':event.kind==='debit-voided'?'Voided · returned to advance':event.returned?'Returned to advance':event.kind==='returned'?'Returned to advance':event.kind==='applied'?'Applied':'Recorded';
+    const symbol=event.kind==='payment'?'₹':event.kind==='credit'?'＋':event.kind==='returned'?'↩':event.kind==='applied'?'↗':event.kind==='applied-void'?'×':'−';
     const detailBlocks=[];
     if(isPayment){
      detailBlocks.push(`<div><small>PAYMENT ID</small><b>${esc(event.paymentId||'—')}</b></div>`);
@@ -5196,16 +5152,16 @@ const loadCustomerPaymentHistory=async()=>{
     const statusClass=greyHistory?'is-returned':reallocatedPayment?'is-reallocated':activeAdvanceReceipt?'is-advance-receipt':activeDeduction?'is-active-deduction':'is-active';
     const appliedOrder=event.kind==='applied'&&event.orderIds?.length?orderMap.get(String(event.orderIds[0])):null;
     const appliedOrderReceiptSummary=appliedOrder?`<div class="v170-history-detail-grid v224-applied-order-receipt-summary"><div><small>Order Amount</small><b>${money(appliedOrder.amount||0)}</b></div><div><small>Payment Paid</small><b>${money(appliedOrder.paidAmount||0)}</b></div><div><small>Payment Remaining</small><b>${money(orderOutstandingAmount(appliedOrder))}</b></div><div><small>Allocated to bills</small><b>${money(event.amount||0)}</b></div></div>`:'';
-    const sourceReceiptsHtml=!isPayment&&!['returned','applied-void','refund'].includes(event.kind)&&(event.sourcePayments?.length||appliedOrderReceiptSummary)?`<div class="v195-history-section-label">Original receipt breakdown</div>${appliedOrderReceiptSummary}${(event.sourcePayments||[]).map(source=>{const sourcePayment=paymentMap.get(String(source.paymentId||''));return vastrramRenderOriginalReceiptMiniCard(source,{usedAmount:source.amount,livePayment:sourcePayment,customerActions:true,allowActions:true,returnedToAdvance:!!event.returned,advanceAllocations:allocations,advanceLedger:ledger,auditStacked:event.kind==='applied'});}).join('')}`:'';
+    const sourceReceiptsHtml=!isPayment&&!['returned','applied-void'].includes(event.kind)&&(event.sourcePayments?.length||appliedOrderReceiptSummary)?`<div class="v195-history-section-label">Original receipt breakdown</div>${appliedOrderReceiptSummary}${(event.sourcePayments||[]).map(source=>{const sourcePayment=paymentMap.get(String(source.paymentId||''));return vastrramRenderOriginalReceiptMiniCard(source,{usedAmount:source.amount,livePayment:sourcePayment,customerActions:true,allowActions:true,returnedToAdvance:!!event.returned,advanceAllocations:allocations,advanceLedger:ledger,auditStacked:event.kind==='applied'});}).join('')}`:'';
     const transactionMini=event.kind!=='applied'&&String(event.mode||'').toLowerCase()==='upi'&&event.transactionId?`<div class="v215-history-transaction-card"><small>TRANSACTION ID</small><b>${esc(event.transactionId)}</b></div>`:'';
     const customerExpanded=`<div class="v170-history-detail-grid">${detailBlocks.join('')}</div>${transactionMini}${sourceReceiptsHtml}`;
-    const summaryExtra=event.kind==='applied'?vastrramBuildHistorySummaryFacts(event.sourcePayments||[],event.date):(event.mode?vastrramBuildPaymentTransactionSummary(event.mode,event.transactionId,event.date,isPayment?'Original':event.kind==='refund'?'Refunded':event.isManualDeduction?'Deducted':'Transaction'):'');
+    const summaryExtra=event.kind==='applied'?vastrramBuildHistorySummaryFacts(event.sourcePayments||[],event.date):(event.mode?vastrramBuildPaymentTransactionSummary(event.mode,event.transactionId,event.date,isPayment?'Original':event.isManualDeduction?'Deducted':'Transaction'):'');
     const summaryMeta=summaryExtra?'':String(event.date||'');
     const eventOrderLabels=event.orderNames?.length?event.orderNames:(event.orderIds||[]).map(id=>orderMap.get(String(id))?.orderNo||String(id));
     const eventPaymentIds=event.paymentIds?.length?event.paymentIds:(event.paymentId?[event.paymentId]:(event.sourcePayments||[]).map(sourceRow=>sourceRow.paymentId).filter(Boolean));
     const identifierTags=isPayment&&(event.directBills||[]).length>1?cpBuildPaymentOrderIdentifierTags({id:event.paymentId,directBills:event.directBills,bills:event.directBills}):vastrramBuildHistoryIdentifierTags(event.orderIds?.length?event.orderIds:eventOrderLabels,eventPaymentIds,event.entryId||'');
     const isManualAdvanceDeduction=!!event.isManualDeduction&&!greyHistory;
-    return vastrramRenderUnifiedHistoryCard({classes:`customer-payment-history-row ${tone} ${statusClass} ${activeAdvanceReceipt?'is-advance-receipt':''} ${isManualAdvanceDeduction?'is-manual-advance-deduction':''}`,title:event.label,meta:summaryMeta,summaryExtra,identifierTags,status:statusLabel,statusTone:greyHistory?'is-returned':event.kind==='refund'?'is-refunded':reallocatedPayment?'is-reallocated':isManualAdvanceDeduction?'is-manual-deduction':activeDeduction?'is-advance':tone==='positive'?'is-active':'is-voided',amount:`${prefix}${money(event.amount)}`,amountTone:greyHistory?'v215-amount-muted':reallocatedPayment?'':'',expanded:customerExpanded,actions:actionRow,paymentId:event.paymentId||'',appliedAt:event.createdAt||null,updatedAt:event.updatedAt||vastrramResolveHistoryUpdatedAt(event),dataAttrs:` data-history-kind="${esc(event.kind)}"${isManualAdvanceDeduction?' data-ledger-purpose="advance-balance-only"':''}`});
+    return vastrramRenderUnifiedHistoryCard({classes:`customer-payment-history-row ${tone} ${statusClass} ${activeAdvanceReceipt?'is-advance-receipt':''} ${isManualAdvanceDeduction?'is-manual-advance-deduction':''}`,title:event.label,meta:summaryMeta,summaryExtra,identifierTags,status:statusLabel,statusTone:greyHistory?'is-returned':reallocatedPayment?'is-reallocated':isManualAdvanceDeduction?'is-manual-deduction':activeDeduction?'is-advance':tone==='positive'?'is-active':'is-voided',amount:`${prefix}${money(event.amount)}`,amountTone:greyHistory?'v215-amount-muted':reallocatedPayment?'':'',expanded:customerExpanded,actions:actionRow,paymentId:event.paymentId||'',appliedAt:event.createdAt||null,updatedAt:event.updatedAt||vastrramResolveHistoryUpdatedAt(event),dataAttrs:` data-history-kind="${esc(event.kind)}"${isManualAdvanceDeduction?' data-ledger-purpose="advance-balance-only"':''}`});
    }).join(''):'<div class="customer-payment-history-empty"><span>₹</span><b>No financial transactions yet</b><p>Receipts and advance activity will appear here after they are recorded.</p></div>';
    customerPaymentHistoryLoaded=true;
   }catch(error){
@@ -5292,7 +5248,7 @@ const loadCustomerPaymentHistory=async()=>{
  const paymentModeInput=$('customerAdvancePaymentMode'),paymentModeWrap=$('customerAdvancePaymentModeWrap'),transactionWrap=$('customerAdvanceTransactionWrap'),transactionInput=$('customerAdvanceTransactionId');
  vastrramBindPaymentModeSwitch(paymentModeWrap,paymentModeInput);
  const advanceDateInput=$('customerAdvanceDate'),advanceTimeInput=$('customerAdvanceTime'),advanceDateLabel=$('customerAdvanceDateLabel'),advanceTimeLabel=$('customerAdvanceTimeLabel');
- const syncCustomerAdvancePaymentModeUi=()=>{if(paymentModeWrap){paymentModeWrap.classList.remove('hidden');const label=paymentModeWrap.querySelector('span');if(label)label.textContent=mode==='receive'?'Payment mode':mode==='refund'?'Refund mode':'Deduction / payout mode';}if(transactionWrap)transactionWrap.classList.toggle('hidden',paymentModeInput?.value!=='UPI');const transactionLabel=transactionWrap?.querySelector('span');if(transactionLabel)transactionLabel.textContent=mode==='refund'?'Refund transaction / UTR':'Transaction ID';};
+ const syncCustomerAdvancePaymentModeUi=()=>{if(paymentModeWrap){paymentModeWrap.classList.remove('hidden');const label=paymentModeWrap.querySelector('span');if(label)label.textContent=mode==='receive'?'Payment mode':'Deduction / payout mode';}if(transactionWrap)transactionWrap.classList.toggle('hidden',paymentModeInput?.value!=='UPI');};
  vastrramBindPaymentDateControl(advanceDateInput,$('customerAdvanceDateNative'),null);
  const advanceClockSyncButton=$('customerAdvanceClockSync'),advanceClockStatus=$('customerAdvanceClockStatus');
  const syncCustomerAdvanceClock=async()=>{
@@ -5345,7 +5301,7 @@ const loadCustomerPaymentHistory=async()=>{
   const latest=getLatestAvailable(),due=getLatestOutstanding();
   const outstandingLabel=$('customerOutstandingValue');if(outstandingLabel)outstandingLabel.textContent=money(due);
   $('customerAdvanceGuard').textContent='Available advance: '+money(latest);
-  amountInput.max=(mode==='deduct'||mode==='refund')?String(latest):'';
+  amountInput.max=mode==='deduct'?String(latest):'';
   const availableLabel=$('customerAdvanceSettleAvailable'),panelBalance=$('customerAdvanceSettlePanelBalance'),allButton=$('customerAdvanceSettleAll'),selectOpen=$('customerAdvanceSettleSelectOpen');
   if(availableLabel)availableLabel.textContent=money(latest);if(panelBalance)panelBalance.textContent=money(latest);
   if(allButton)allButton.disabled=latest<=0.009||due<=0.009||advanceSettlementBusy;
@@ -5402,14 +5358,14 @@ const loadCustomerPaymentHistory=async()=>{
  $('customerAdvanceSettleSelectAll')?.addEventListener('change',event=>{selectedAdvanceOrderIds.clear();const checked=event.target.checked;document.querySelectorAll('#customerAdvanceSettleBillList .customer-advance-bill-choice').forEach(input=>{input.checked=checked;const id=String(input.dataset.orderId||'');if(checked)selectedAdvanceOrderIds.add(id);});updateAdvanceSettlePreview();});
  $('customerAdvanceSettleSelected')?.addEventListener('click',async()=>{try{await runAdvanceSettlement(false);}catch(error){setStatus(error.message||'Could not settle selected bills.','error');}});
  const switchMode=next=>{
-  mode=['deduct','refund'].includes(next)?next:'receive';
+  mode=next==='deduct'?'deduct':'receive';
   modeButtons.forEach(button=>{const active=button.dataset.advanceMode===mode;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false');});
-  $('customerAdvanceAmountLabel').textContent=mode==='receive'?'Payment received (₹)':mode==='refund'?'Advance refund amount (₹)':'Advance amount to deduct (₹)';
-  $('customerAdvanceModeCopy').textContent=mode==='receive'?'Record the full receipt in the customer advance balance. It will not be applied to any bill automatically. Choose bills and settle them separately when ready.':mode==='refund'?'Record money actually refunded to the customer from available advance. This does not refund an active bill payment. UPI refunds require a refund transaction reference.':'Deduct an amount from the customer’s available advance only. The advance balance can never become negative.';
-  $('customerAdvanceSubmitText').textContent=mode==='receive'?'Record payment':mode==='refund'?'Refund advance':'Deduct from advance';
-  if(advanceDateLabel)advanceDateLabel.textContent=mode==='receive'?'Payment date *':mode==='refund'?'Refund date *':'Deduction date *';
-  if(advanceTimeLabel)advanceTimeLabel.textContent=mode==='receive'?'Payment time *':mode==='refund'?'Refund time *':'Deduction time *';
-  amountInput.placeholder=mode==='receive'?'Enter amount received':mode==='refund'?'Enter refund amount':'Enter deduction amount';
+  $('customerAdvanceAmountLabel').textContent=mode==='receive'?'Payment received (₹)':'Advance amount to deduct (₹)';
+  $('customerAdvanceModeCopy').textContent=mode==='receive'?'Record the full receipt in the customer advance balance. It will not be applied to any bill automatically. Choose bills and settle them separately when ready.':'Deduct an amount from the customer’s available advance only. The advance balance can never become negative.';
+  $('customerAdvanceSubmitText').textContent=mode==='receive'?'Record payment':'Deduct from advance';
+  if(advanceDateLabel)advanceDateLabel.textContent=mode==='receive'?'Payment date *':'Deduction date *';
+  if(advanceTimeLabel)advanceTimeLabel.textContent=mode==='receive'?'Payment time *':'Deduction time *';
+  amountInput.placeholder=mode==='receive'?'Enter amount received':'Enter deduction amount';
   amountInput.value='';if(amountError)amountError.textContent='';if(transactionInput)transactionInput.value='';if(paymentModeInput){paymentModeInput.value='Cash';vastrramSyncPaymentModeSwitch(paymentModeWrap,paymentModeInput);}syncCustomerAdvancePaymentModeUi();setStatus('');updateAvailableUi();
  };
  modeButtons.forEach(button=>button.onclick=()=>switchMode(button.dataset.advanceMode));
@@ -5423,7 +5379,7 @@ const loadCustomerPaymentHistory=async()=>{
   try{if(!selectedAdvanceDate||!selectedAdvanceTime)throw new Error('Enter the date as DD/MM/YYYY and select a time.');parseVastrRamISTDateTime(selectedAdvanceDate,selectedAdvanceTime);}
   catch(error){const message=error.message||'Enter a valid date and time.';if(amountError)amountError.textContent=message;setStatus(message,'error');(!selectedAdvanceDate?advanceDateInput:advanceTimeInput)?.focus();return;}
   saveButton.disabled=true;saveButton.classList.add('is-saving');
-  $('customerAdvanceSubmitText').textContent=mode==='receive'?'Recording payment…':mode==='refund'?'Recording refund…':'Updating advance…';
+  $('customerAdvanceSubmitText').textContent=mode==='receive'?'Recording payment…':'Updating advance…';
   try{
    if(mode==='receive'){
     const selectedPaymentMode=paymentModeInput?.value||'Cash';
@@ -5433,12 +5389,6 @@ const loadCustomerPaymentHistory=async()=>{
     $('customerOutstandingValue').textContent=money(latestOutstanding);amountInput.value='';if(transactionInput)transactionInput.value='';
     const recordedAt=`${displayDate(selectedAdvanceDate)} ${selectedAdvanceTime}`;
     setStatus(`Payment recorded by ${selectedPaymentMode} on ${recordedAt}. ${money(amount)} added to available advance. Use “Settle advance” to apply it to all or selected bills.`,'success');
-   }else if(mode==='refund'){
-    const selectedPaymentMode=paymentModeInput?.value||'Cash',selectedTransactionId=String(transactionInput?.value||'').trim();
-    if(selectedPaymentMode==='UPI'&&!selectedTransactionId)throw new Error('Enter the UPI refund transaction/reference ID.');
-    const result=await refundVastrRamCustomerAdvanceAtomic(customerId,amount,{date:selectedAdvanceDate,time:selectedAdvanceTime,paymentMode:selectedPaymentMode,transactionId:selectedTransactionId});
-    await loadData();updateAvailableUi();refreshCustomerWaOrderList();refreshAdvanceRequestUi();customerPaymentHistoryLoaded=false;if(!$('customerPaymentEntryPane')?.classList.contains('hidden'))await loadCustomerPaymentHistory();amountInput.value='';if(transactionInput)transactionInput.value='';
-    setStatus(`${money(amount)} advance refunded through ${selectedPaymentMode} on ${displayDate(selectedAdvanceDate)} ${selectedAdvanceTime}${selectedPaymentMode==='UPI'&&selectedTransactionId?`. Refund transaction ID: ${selectedTransactionId}`:''}. Remaining available advance: ${money(result.advanceBalance)}.`,'success');
    }else{
     const selectedPaymentMode=paymentModeInput?.value||'Cash',selectedTransactionId=String(transactionInput?.value||'').trim();
     const nextBalance=await deductVastrRamCustomerAdvanceAtomic(customerId,amount,{date:selectedAdvanceDate,time:selectedAdvanceTime,paymentMode:selectedPaymentMode,transactionId:selectedTransactionId});
@@ -5446,7 +5396,7 @@ const loadCustomerPaymentHistory=async()=>{
     setStatus(`Advance reduced by ${money(amount)} via ${selectedPaymentMode} on ${displayDate(selectedAdvanceDate)} ${selectedAdvanceTime}${selectedPaymentMode==='UPI'&&selectedTransactionId?`. Transaction ID: ${selectedTransactionId}`:''}. New available advance: ${money(nextBalance)}.`,'success');
    }
   }catch(error){if(amountError)amountError.textContent=error.message||'Unable to update customer payment.';setStatus(error.message||'Unable to update customer payment.','error');updateAvailableUi();}
-  finally{saveButton.disabled=!customerAdvanceClockReady;saveButton.classList.remove('is-saving');$('customerAdvanceSubmitText').textContent=mode==='receive'?'Record payment':mode==='refund'?'Refund advance':'Deduct from advance';}
+  finally{saveButton.disabled=!customerAdvanceClockReady;saveButton.classList.remove('is-saving');$('customerAdvanceSubmitText').textContent=mode==='receive'?'Record payment':'Deduct from advance';}
  };
  amountInput.addEventListener('input',()=>{if(amountError)amountError.textContent='';});
  bindCustomerWaButtons();
@@ -5545,7 +5495,7 @@ function renderOrders(){
   }};
   const av=val(a),bv=val(b);return (typeof av==='number'?av-bv:String(av).localeCompare(String(bv)))*(dir==='asc'?1:-1);
  });
- $('ordersBody').innerHTML=rows.length?rows.map(o=>{const c=customers.find(x=>x.id===o.customerId)||{};const cancelled=String(o.orderStatus||'').trim().toLowerCase()==='cancelled'||o.cancelled===true,done=!cancelled&&(o.orderStatus||'Pending')==='Completed',paid=(o.paymentStatus||'Unpaid')==='Paid',overdueLimit=Number(dashboardPrefs?.overdueAfterDays??7),isPaymentOverdue=isOverduePaymentOrder(o,overdueLimit),rowClass=cancelled?'row-cancelled':done&&paid?'row-completed-paid':!done&&o.deliveryDate&&o.deliveryDate<new Date().toISOString().slice(0,10)?'row-delivery-overdue':!done&&o.deliveryDate&&((new Date(o.deliveryDate+'T00:00:00')-new Date(new Date().toISOString().slice(0,10)+'T00:00:00'))/86400000)<=Number(dashboardPrefs?.deliveryWindowDays??7)?'row-delivery-upcoming':done&&!paid?(isPaymentOverdue?'row-overdue-hard':'row-overdue-soft'):!done&&paid?'row-pending-paid':'row-unpaid',balance=orderOutstandingAmount(o),latestPayment=o.lastPaymentAt?formatVastrRamISTDateTime(o.lastPaymentAt):'—',transactionId=__vastrramOrderTransactionIds.get(String(o.id))||'—',paymentMode=orderPaymentModeLabel(o);return `<tr class="${rowClass}"><td class="order-customer-cell"><button type="button" class="linklike" onclick="showCustomerContactCard('${esc(o.customerId)}')">${esc(c.name||'Unknown customer')}</button><small class="order-customer-id">ID: ${esc(c.id||o.customerId||'—')}</small></td><td><button type="button" class="linklike" data-order-action="details" data-id="${esc(o.id)}">${esc(o.orderNo||o.id)}</button></td><td>${esc(o.temple||'')}</td><td>${esc(o.festival||'')}</td><td>${esc(displayDate(o.createdDate||o.date))}</td><td>${esc(displayDate(o.deliveryDate||''))}</td><td>${esc(displayDate(o.completedDate||''))}</td><td>${money(o.amount)}</td><td>${money(o.paidAmount||0)}</td><td>${money(balance)}</td><td>${esc(latestPayment)}</td><td><span class="orders-transaction-id">${esc(transactionId)}</span></td><td><span class="v165-payment-mode-chip ${paymentMode==='UPI'?'is-upi':paymentMode==='Cash'?'is-cash':paymentMode.includes(' + ')?'is-mixed':''}">${esc(paymentMode)}</span></td><td><span class="status-pill ${cancelled?'status-cancelled':done?'status-completed':'status-pending'}">${esc(o.orderStatus||'Pending')}</span></td><td><span class="status-pill ${cancelled?'status-cancelled':paid?'status-paid':(Number(o.paidAmount||0)>0?'status-partial':'status-unpaid')}">${esc(o.paymentStatus||'Unpaid')}</span></td><td><span class="delivery-status-pill delivery-status-${deliveryStatusKey(deliveryStatusOf(o))}">${esc(deliveryStatusOf(o))}</span></td><td><div class="actions">${!cancelled?`<button type="button" class="icon-action bill-action" title="View bill" aria-label="View bill" data-order-action="bill" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7zM15 3v5h4M10 12h6M10 16h6"/></svg></button><button type="button" class="icon-action whatsapp-action" title="WhatsApp" aria-label="WhatsApp" data-order-action="invoice-whatsapp" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z"/><path d="M9 8.5c.5 2 2 3.5 4.5 4.5l1.2-1.2 2 1c-.3 1.6-1.5 2.4-3 2.1-3.8-.8-6.3-3.4-7-7-.2-1.3.7-2.5 2-2.8z"/></svg></button>`:''}${String(o.orderStatus||'').trim().toLowerCase()!=='cancelled'?`<button type="button" class="icon-action delivery-action" title="Update delivery details" aria-label="Update delivery details" data-order-action="delivery" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M16 10v4h6"/></svg></button>`:''}${String(o.orderStatus||'').toLowerCase()!=='cancelled'&&String(o.deliveryStatus||'').toLowerCase()!=='delivered'?`<button type="button" class="icon-action cancel-action" title="Cancel order" aria-label="Cancel order" data-order-action="cancel" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>`:''}${!cancelled?`<button type="button" class="icon-action edit-action" title="Edit order" aria-label="Edit order" data-order-action="edit" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5zM13.8 6.7l3.5 3.5"/></svg></button>`:''}<button type="button" class="icon-action delete-action" title="Delete order" aria-label="Delete order" data-order-action="delete" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg></button></div></td></tr>`}).join(''):'<tr><td colspan="17" class="empty">No orders found.</td></tr>';
+ $('ordersBody').innerHTML=rows.length?rows.map(o=>{const c=customers.find(x=>x.id===o.customerId)||{};const done=(o.orderStatus||'Pending')==='Completed',paid=(o.paymentStatus||'Unpaid')==='Paid',overdueLimit=Number(dashboardPrefs?.overdueAfterDays??7),isPaymentOverdue=isOverduePaymentOrder(o,overdueLimit),rowClass=done&&paid?'row-completed-paid':!done&&o.deliveryDate&&o.deliveryDate<new Date().toISOString().slice(0,10)?'row-delivery-overdue':!done&&o.deliveryDate&&((new Date(o.deliveryDate+'T00:00:00')-new Date(new Date().toISOString().slice(0,10)+'T00:00:00'))/86400000)<=Number(dashboardPrefs?.deliveryWindowDays??7)?'row-delivery-upcoming':done&&!paid?(isPaymentOverdue?'row-overdue-hard':'row-overdue-soft'):!done&&paid?'row-pending-paid':'row-unpaid',balance=orderOutstandingAmount(o),latestPayment=o.lastPaymentAt?formatVastrRamISTDateTime(o.lastPaymentAt):'—',transactionId=__vastrramOrderTransactionIds.get(String(o.id))||'—',paymentMode=orderPaymentModeLabel(o);return `<tr class="${rowClass}"><td class="order-customer-cell"><button type="button" class="linklike" onclick="showCustomerContactCard('${esc(o.customerId)}')">${esc(c.name||'Unknown customer')}</button><small class="order-customer-id">ID: ${esc(c.id||o.customerId||'—')}</small></td><td><button type="button" class="linklike" data-order-action="details" data-id="${esc(o.id)}">${esc(o.orderNo||o.id)}</button></td><td>${esc(o.temple||'')}</td><td>${esc(o.festival||'')}</td><td>${esc(displayDate(o.createdDate||o.date))}</td><td>${esc(displayDate(o.deliveryDate||''))}</td><td>${esc(displayDate(o.completedDate||''))}</td><td>${money(o.amount)}</td><td>${money(o.paidAmount||0)}</td><td>${money(balance)}</td><td>${esc(latestPayment)}</td><td><span class="orders-transaction-id">${esc(transactionId)}</span></td><td><span class="v165-payment-mode-chip ${paymentMode==='UPI'?'is-upi':paymentMode==='Cash'?'is-cash':paymentMode.includes(' + ')?'is-mixed':''}">${esc(paymentMode)}</span></td><td><span class="status-pill ${done?'status-completed':'status-pending'}">${esc(o.orderStatus||'Pending')}</span></td><td><span class="status-pill ${paid?'status-paid':(Number(o.paidAmount||0)>0?'status-partial':'status-unpaid')}">${esc(o.paymentStatus||'Unpaid')}</span></td><td><span class="delivery-status-pill delivery-status-${deliveryStatusKey(deliveryStatusOf(o))}">${esc(deliveryStatusOf(o))}</span></td><td><div class="actions"><button type="button" class="icon-action bill-action" title="View bill" aria-label="View bill" data-order-action="bill" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7zM15 3v5h4M10 12h6M10 16h6"/></svg></button><button type="button" class="icon-action whatsapp-action" title="WhatsApp" aria-label="WhatsApp" data-order-action="invoice-whatsapp" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z"/><path d="M9 8.5c.5 2 2 3.5 4.5 4.5l1.2-1.2 2 1c-.3 1.6-1.5 2.4-3 2.1-3.8-.8-6.3-3.4-7-7-.2-1.3.7-2.5 2-2.8z"/></svg></button><button type="button" class="icon-action delivery-action" title="Update delivery details" aria-label="Update delivery details" data-order-action="delivery" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M16 10v4h6"/></svg></button><button type="button" class="icon-action edit-action" title="Edit order" aria-label="Edit order" data-order-action="edit" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5zM13.8 6.7l3.5 3.5"/></svg></button><button type="button" class="icon-action delete-action" title="Delete order" aria-label="Delete order" data-order-action="delete" data-id="${esc(o.id)}"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg></button></div></td></tr>`}).join(''):'<tr><td colspan="17" class="empty">No orders found.</td></tr>';
  renderVastrRamOrderCards(rows);
 }
 
@@ -5557,15 +5507,15 @@ function renderVastrRamOrderCards(rows=[]){
  if(!rows.length){host.innerHTML='<div class="orders-v238-empty"><span>⌕</span><b>No orders found</b><small>Try changing your search or filters.</small></div>';return;}
  const icon=(path)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
  host.innerHTML=rows.map(o=>{
-  const c=customers.find(x=>String(x.id)===String(o.customerId))||{},cancelled=String(o.orderStatus||'').trim().toLowerCase()==='cancelled'||o.cancelled===true,done=!cancelled&&String(o.orderStatus||'Pending').toLowerCase()==='completed';
-  const pay=String(o.paymentStatus||'Unpaid'),paid=pay.toLowerCase()==='paid',part=!cancelled&&Number(o.paidAmount||0)>0&&!paid,balance=orderOutstandingAmount(o),mode=orderPaymentModeLabel(o),delivery=deliveryStatusOf(o);
+  const c=customers.find(x=>String(x.id)===String(o.customerId))||{},done=String(o.orderStatus||'Pending').toLowerCase()==='completed';
+  const pay=String(o.paymentStatus||'Unpaid'),paid=pay.toLowerCase()==='paid',part=Number(o.paidAmount||0)>0&&!paid,balance=orderOutstandingAmount(o),mode=orderPaymentModeLabel(o),delivery=deliveryStatusOf(o);
   const receiptRows=__vastrramOrderReceiptRows.get(String(o.id))||[];
   const deliveryISO=String(o.deliveryDate||'').slice(0,10);
   const daysToDelivery=deliveryISO?Math.round((new Date(deliveryISO+'T00:00:00').getTime()-new Date(today+'T00:00:00').getTime())/86400000):null;
   const isDeliveryOverdue=!done&&daysToDelivery!==null&&daysToDelivery<0;
   const isDeliveryUpcoming=!done&&daysToDelivery!==null&&daysToDelivery>=0&&daysToDelivery<=upcomingDays;
-  const rowClass=cancelled?'is-cancelled':isDeliveryOverdue?'is-overdue':isDeliveryUpcoming?'is-upcoming':done&&balance>0?'is-due':done?'is-complete-paid':paid?'is-pending-paid':'is-open';
-  const statusClass=cancelled?'is-cancelled':done?'is-green':'is-blue',paymentClass=cancelled?'is-cancelled':paid?'is-green':part?'is-amber':'is-red';
+  const rowClass=isDeliveryOverdue?'is-overdue':isDeliveryUpcoming?'is-upcoming':done&&balance>0?'is-due':done?'is-complete-paid':paid?'is-pending-paid':'is-open';
+  const statusClass=done?'is-green':'is-blue',paymentClass=paid?'is-green':part?'is-amber':'is-red';
   const title=String(o.orderNo||o.id||'Order');
   const customerName=String(c.name||'Unknown customer'),phone=String(c.phone||c.mobile||'');
   const customerId=String(c.id||o.customerId||''),phoneDigits=phone.replace(/\D/g,'');
@@ -5594,8 +5544,8 @@ function renderVastrRamOrderCards(rows=[]){
    ${o.notes?`<div class="orders-v240-detail-field wide"><small>Order Notes</small><b>${esc(o.notes)}</b></div>`:''}
   </div>${receiptRowsMarkup}`;
   const actionRows=`<div class="orders-v239-action-rows orders-v241-actions" aria-label="Order actions">
-   <div class="orders-v239-action-row">${!cancelled?action('bill','Bill','M7 3h8l4 4v14H7z M15 3v5h4 M10 12h6 M10 16h6','is-bill'):''}${!cancelled?action('invoice-whatsapp','WhatsApp','M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z M9 8.5c.5 2 2 3.5 4.5 4.5l1.2-1.2 2 1','is-whatsapp'):''}${!cancelled?action('delivery','Delivery','M2 6h12v11H2z M14 10h4l4 4v3h-8z M6 19a2 2 0 1 0 0 .01 M18 19a2 2 0 1 0 0 .01','is-delivery'):''}</div>
-   <div class="orders-v239-action-row">${action('details','Order','M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h5','is-detail')}${String(o.orderStatus||'').toLowerCase()!=='cancelled'&&String(o.deliveryStatus||'').toLowerCase()!=='delivered'?action('cancel','Cancel','M18 6 6 18M6 6l12 12','is-cancel'):''}${String(o.orderStatus||'').toLowerCase()!=='cancelled'?action('edit','Edit','m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5z M13.8 6.7l3.5 3.5','is-edit'):''}${action('delete','Delete','M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7','is-delete')}</div>
+   <div class="orders-v239-action-row">${action('bill','Bill','M7 3h8l4 4v14H7z M15 3v5h4 M10 12h6 M10 16h6','is-bill')}${action('invoice-whatsapp','WhatsApp','M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z M9 8.5c.5 2 2 3.5 4.5 4.5l1.2-1.2 2 1','is-whatsapp')}${action('delivery','Delivery','M2 6h12v11H2z M14 10h4l4 4v3h-8z M6 19a2 2 0 1 0 0 .01 M18 19a2 2 0 1 0 0 .01','is-delivery')}</div>
+   <div class="orders-v239-action-row">${action('details','Order','M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h5','is-detail')}${action('edit','Edit','m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5z M13.8 6.7l3.5 3.5','is-edit')}${action('delete','Delete','M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7','is-delete')}</div>
   </div>`;
   const phoneMarkup=phoneDigits?`<a class="orders-v239-phone" href="tel:${esc(phoneDigits)}" aria-label="Call ${esc(phone)}">${esc(phone)} <span aria-hidden="true">↗</span></a>`:'<span class="orders-v239-phone is-missing">Mobile not available</span>';
   return `<article class="orders-v238-card orders-v239-card orders-v241-card ${rowClass}" data-order-card="${esc(o.id)}">
@@ -5693,7 +5643,6 @@ if(!document.documentElement.dataset.orderActionsBound){
    else if(action==='delivery-whatsapp')await window.whatsappDelivery(id);
    else if(action==='invoice-whatsapp')await window.whatsappInvoice(id);
    else if(action==='edit')window.editOrder(id);
-   else if(action==='cancel')await window.cancelOrder(id);
    else if(action==='delete')await window.deleteOrder(id);
   }catch(error){console.error('Order action failed:',error);alert(error.message||'Unable to complete this order action.');}
  });
@@ -5967,7 +5916,6 @@ function cpLedgerHistoryRows(){
   if(type==='CREDIT'&&source==='ADVANCE_APPLICATION_RETURNED_TO_ADVANCE'){label='Advance returned to balance';ledgerKind='returned';}
   else if(type==='CREDIT'&&source==='PAYMENT_REALLOCATED_TO_ADVANCE'){label='Payment received';ledgerKind='reallocated';}
   else if(type==='CREDIT'||type==='OPENING_CREDIT'){label=type==='OPENING_CREDIT'||source==='LEGACY_CUSTOMER_ADVANCE'?'Opening advance balance':'Advance credited';ledgerKind='credit';}
-  else if(type==='DEBIT'&&source==='CUSTOMER_ADVANCE_REFUND'){label='Advance refunded to customer';ledgerKind='refund';}
   else if(type==='DEBIT'&&source==='PAYMENT_VOIDED_WITHOUT_ADVANCE'){label='Advance credit reversed';ledgerKind='debit';}
   else if(type==='DEBIT'){label='Advance reduced';ledgerKind='debit';}
   const dateValue=entry.occurredAt||entry.paymentDateISO||entry.createdAt,sourcePayments=enrichSources(entry.sourcePayments||[]);
@@ -6097,7 +6045,7 @@ function cpFormatGlobalLedgerCard(row){
  const isReturned=kind==='returned'||kind==='debit-voided'||!!row.returned;
  const isReallocated=kind==='reallocated'||String(row.source||'').toUpperCase()==='PAYMENT_REALLOCATED_TO_ADVANCE';
  const grey=isReturned;
- const sign=(kind==='debit'||kind==='debit-voided'||kind==='refund'||kind==='adjustment'||isApplied)?'−':'+';
+ const sign=(kind==='debit'||kind==='debit-voided'||kind==='adjustment'||isApplied)?'−':'+';
  const amountText=kind==='debit-voided'?`×${cpMoney(row.amount)}`:isPaymentApplied?cpMoney(row.amount):`${sign}${cpMoney(row.amount)}`;
  const customerTheme=grey?'tone-grey':isManualDeduction?'tone-red':isApplied?'tone-amber':isReallocated?'tone-violet':(kind==='debit'||kind==='adjustment')?'tone-red':'tone-green';
  const customerCard=cpCustomerHighlight(row,customerTheme);
@@ -6133,7 +6081,7 @@ function cpFormatGlobalLedgerCard(row){
     return vastrramRenderOriginalReceiptMiniCard(source,{
      usedAmount:source.amount,livePayment,customerActions:true,allowActions:true,
      returnedToAdvance:!!row.returned,advanceAllocations:centralPaymentRecords.allocations,
-     advanceLedger:centralPaymentRecords.advanceLedger,auditStacked:kind==='applied',allowActions:kind!=='refund'
+     advanceLedger:centralPaymentRecords.advanceLedger,auditStacked:kind==='applied'
     });
    }).join('')}`:'';
  const transactionMini=!isApplied&&String(row.mode||'').toLowerCase()==='upi'&&row.transactionId
@@ -6141,11 +6089,11 @@ function cpFormatGlobalLedgerCard(row){
  const expanded=`${detailGrid}${transactionMini}${sourceReceiptsHtml}`;
  const greyHistory=grey||kind==='applied-void';
  const activeDeduction=isApplied||(kind==='debit'&&!greyHistory);
- const tone=(kind==='debit'||kind==='refund'||kind==='adjustment'||kind==='applied-void')?'negative':(kind==='debit-voided'||kind==='returned'||kind==='credit'||kind==='reallocated'||isPaymentApplied)?'positive':isApplied?'applied':'negative';
+ const tone=(kind==='debit'||kind==='adjustment'||kind==='applied-void')?'negative':(kind==='debit-voided'||kind==='returned'||kind==='credit'||kind==='reallocated'||isPaymentApplied)?'positive':isApplied?'applied':'negative';
  const isManualDeductionCard=isManualAdvanceDeduction&&!greyHistory;
  const statusClass=greyHistory?'is-returned':activeDeduction?'is-active-deduction':'is-active';
- const statusTone=greyHistory?'is-returned':kind==='refund'?'is-voided':isManualDeductionCard?'is-manual-deduction':activeDeduction?'is-advance':tone==='positive'?'is-active':'is-voided';
- const statusLabel=kind==='refund'?'Refunded to customer':kind==='returned'||row.returned?'Returned to advance':kind==='debit-voided'?'Voided · returned to advance':greyHistory?(row.status||'Voided'):isManualDeduction?'Deducted from advance':isPaymentApplied?'Applied to order':isApplied?'Applied':isReallocated?'Moved to advance':'Recorded';
+ const statusTone=greyHistory?'is-returned':isManualDeductionCard?'is-manual-deduction':activeDeduction?'is-advance':tone==='positive'?'is-active':'is-voided';
+ const statusLabel=kind==='returned'||row.returned?'Returned to advance':kind==='debit-voided'?'Voided · returned to advance':greyHistory?(row.status||'Voided'):isManualDeduction?'Deducted from advance':isPaymentApplied?'Applied to order':isApplied?'Applied':isReallocated?'Moved to advance':'Recorded';
  const identifierTags=vastrramBuildHistoryIdentifierTags((row.bills||[]).map(bill=>bill.orderId),row.paymentIds||[],row.entryId||'');
  const actionRow=isManualDeductionCard
   ?`<div class="v171-history-actions-visible v206-deduction-actions"><button type="button" class="v169-history-action is-edit" data-customer-history-action="edit-deduction" data-entry-id="${esc(row.entryId||'')}">Edit deduction</button><button type="button" class="v169-history-action is-delete" data-customer-history-action="delete-deduction" data-entry-id="${esc(row.entryId||'')}">Delete deduction</button></div>`
@@ -7973,9 +7921,8 @@ document.querySelectorAll('.status-filter-group').forEach(group=>group.querySele
  
  
 
-function isOrderCompleted(order){if(String(order&&order.orderStatus||'').trim().toLowerCase()==='cancelled'||order?.cancelled===true)return false;return String(order&&order.orderStatus||'').trim().toLowerCase()==='completed'||!!(order&&order.completedDate);}
+function isOrderCompleted(order){return String(order&&order.orderStatus||'').trim().toLowerCase()==='completed'||!!(order&&order.completedDate);}
 function deliveryStatusOf(order){
- if(String(order&&order.orderStatus||'').trim().toLowerCase()==='cancelled'||order?.cancelled===true)return 'Cancelled';
  if(!isOrderCompleted(order))return 'Ordered';
  const rawValue=String(order&&order.deliveryStatus||'Ready to ship').trim();
  const value=rawValue==='Orders'?'Ready to ship':rawValue;
@@ -7983,9 +7930,7 @@ function deliveryStatusOf(order){
 }
 function deliveryStatusKey(value){return String(value||'Ordered').toLowerCase().replace(/[^a-z]+/g,'-').replace(/^-|-$/g,'');}
 function deliveryProgressMarkup(order){
- const stage=deliveryStatusOf(order);
- if(stage==='Cancelled')return `<div class="delivery-progress-card delivery-progress-cancelled"><div class="delivery-progress-heading"><span class="delivery-progress-mark">×</span><div><small>DELIVERY JOURNEY</small><b>Order cancelled</b></div><span class="delivery-progress-count">Closed</span></div><p class="muted">This order is cancelled. Delivery updates are disabled.</p></div>`;
- const index=VASTRRAM_DELIVERY_STAGES.indexOf(stage),percent=Math.max(0,index)/3*100;
+ const stage=deliveryStatusOf(order),index=VASTRRAM_DELIVERY_STAGES.indexOf(stage),percent=Math.max(0,index)/3*100;
  const details=(order.deliveryPartner||order.trackingId)?`<div class="delivery-progress-meta">${order.deliveryPartner?`<span><small>DELIVERY PARTNER</small><b>${esc(order.deliveryPartner)}</b></span>`:''}${order.trackingId?`<span><small>TRACKING ID</small><b>${esc(order.trackingId)}</b></span>`:''}</div>`:'';
  return `<div class="delivery-progress-card"><div class="delivery-progress-heading"><span class="delivery-progress-mark">↗</span><div><small>DELIVERY JOURNEY</small><b>${esc(stage)}</b></div><span class="delivery-progress-count">${index+1} / 4</span></div><div class="delivery-progress-track"><span style="width:${percent}%"></span></div><div class="delivery-progress-steps">${VASTRRAM_DELIVERY_STAGES.map((name,i)=>`<div class="delivery-progress-step ${i<=index?'is-done':''} ${i===index?'is-current':''}"><i>${i<index?'✓':i+1}</i><span>${esc(name)}</span></div>`).join('')}</div>${details}</div>`;
 }
@@ -7994,7 +7939,7 @@ function deliverySingleDetailControlsMarkup(order,prefix){
  return `<div class="delivery-admin-editor">${deliveryProgressMarkup(order)}<div class="delivery-admin-fields"><label class="field"><span>Delivery status</span><select id="${prefix}Status" ${completed?'':'disabled'}>${options}</select>${completed?'':'<small>Shipping and delivery unlock after the order is completed.</small>'}</label><div id="${prefix}Meta" class="delivery-admin-meta ${stage==='Shipped'||stage==='Delivered'?'':'hidden'}"><label class="field"><span>Delivery partner name (optional)</span><input id="${prefix}Partner" maxlength="100" placeholder="e.g. Blue Dart" value="${esc(order.deliveryPartner||'')}"></label><label class="field"><span>Tracking ID (optional)</span><input id="${prefix}Tracking" maxlength="100" placeholder="Enter tracking / AWB ID" value="${esc(order.trackingId||'')}"></label></div></div><button type="button" class="delivery-save-button" id="${prefix}Save">Save delivery details</button></div>`;
 }
 async function saveOrderDelivery(orderId,deliveryStatus,deliveryPartner,trackingId){
- const order=orders.find(row=>String(row.id)===String(orderId));if(!order)throw new Error('Order not found.');if(String(order.orderStatus||'').trim().toLowerCase()==='cancelled'||order.cancelled===true)throw new Error('Delivery details cannot be changed for a cancelled order.');
+ const order=orders.find(row=>String(row.id)===String(orderId));if(!order)throw new Error('Order not found.');
  const completed=isOrderCompleted(order),allowed=completed?['Ready to ship','Shipped','Delivered']:['Ordered'];
  if(!allowed.includes(deliveryStatus))throw new Error('A non-completed order cannot be shipped or delivered.');
  const nextStatus=completed?deliveryStatus:'Ordered';
@@ -8005,7 +7950,7 @@ async function saveOrderDelivery(orderId,deliveryStatus,deliveryPartner,tracking
  return orders.find(row=>String(row.id)===String(orderId))||{...order,deliveryStatus:nextStatus,deliveryPartner,trackingId};
 }
 window.openSingleDeliveryEditor=(orderId)=>{
- const order=orders.find(row=>String(row.id)===String(orderId));if(!order){alert('Order not found.');return;}if(String(order.orderStatus||'').trim().toLowerCase()==='cancelled'||order.cancelled===true){alert('Delivery updates are disabled for cancelled orders.');return;}
+ const order=orders.find(row=>String(row.id)===String(orderId));if(!order){alert('Order not found.');return;}
  const customer=customers.find(row=>String(row.id)===String(order.customerId))||{};
  openModal('Update delivery',`<div class="delivery-single-modal"><div class="delivery-single-intro"><span>🚚</span><div><small>UPDATE ONE ORDER</small><h3>${esc(order.orderNo||order.id)}</h3><p>${esc(customer.name||'Customer')} · ${esc(displayDate(order.createdDate||order.date||'')||'Date not set')}</p></div></div><div id="singleDeliveryFeedback" class="delivery-single-feedback" aria-live="polite"></div>${deliverySingleDetailControlsMarkup(order,'singleDelivery')}</div>`);
  const status=$('singleDeliveryStatus'),meta=$('singleDeliveryMeta'),save=$('singleDeliverySave'),feedback=$('singleDeliveryFeedback');
@@ -8220,8 +8165,7 @@ window.openOrderDetails=(id,keepCurrentModal=false)=>{
  const c=customers.find(x=>x.id===o.customerId)||{};
  const balance=orderOutstandingAmount(o),paid=Number(o.paidAmount||0),items=orderItems(o);
  const status=o.orderStatus||'Pending',payment=o.paymentStatus||(balance<=0?'Paid':paid>0?'Partially Paid':'Unpaid');
- const isCancelled=String(status).trim().toLowerCase()==='cancelled'||o.cancelled===true;
- const isCompleted=!isCancelled&&(String(status).trim().toLowerCase()==='completed'||!!o.completedDate);
+ const isCompleted=String(status).trim().toLowerCase()==='completed'||!!o.completedDate;
  const detailMarkup = `
  <div class="order-detail-card">
   <div class="detail-hero">
@@ -8249,7 +8193,7 @@ window.openOrderDetails=(id,keepCurrentModal=false)=>{
   <div class="detail-items"><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead><tbody>${items.map(it=>`<tr><td>${esc(it.name||'')}</td><td>${esc(it.qty||1)}</td><td>${money(it.rate||0)}</td><td>${money(Number(it.qty||1)*Number(it.rate||0))}</td></tr>`).join('')}</tbody></table></div>
   <div class="detail-tile" style="margin-top:10px"><label>Notes</label><div>${esc(o.notes||'—')}</div></div>
 
-  ${!isCompleted&&!isCancelled?`<div class="detail-section-title">Delivery actions</div>
+  ${!isCompleted?`<div class="detail-section-title">Delivery actions</div>
   <div class="detail-grid">
    <div class="detail-schedule"><div class="field"><label>Reschedule delivery</label><div class="date-entry"><input id="orderDetailDeliveryText" type="text" inputmode="numeric" placeholder="DD/MM/YYYY" value="${esc(o.deliveryDate?displayDate(o.deliveryDate):'')}" readonly><input id="orderDetailDeliveryPicker" class="native-date-picker" type="date" aria-label="Choose new Delivery Date"></div><button type="button" class="secondary" id="orderDetailRescheduleBtn" style="margin-top:8px">Reschedule</button></div></div>
    <div class="detail-schedule"><div class="field"><label>Complete order</label><div class="muted">Completion date will be set to today.</div><button type="button" id="orderDetailCompleteBtn" style="margin-top:8px">Completed</button></div></div>
@@ -8268,11 +8212,12 @@ window.openOrderDetails=(id,keepCurrentModal=false)=>{
   </div>`:''}
   <div class="v165-order-history-wrap"><div class="v165-order-history-title">Payment history and allocations</div><div id="orderDetailPaymentHistory" class="v165-order-payment-history"><div class="v165-history-loading">Loading payment history…</div></div></div>
 
-  ${String(o.orderStatus||'').trim().toLowerCase()==='cancelled'?`<div class="detail-section-title">Cancellation</div><div class="detail-tile v337-cancelled-order-summary"><label>Cancelled ${esc(o.cancelledAt?formatVastrRamISTDateTime(o.cancelledAt):'')}</label><div>${esc(o.cancellationReason||'No cancellation reason recorded.')}</div><small>Settlement: ${esc(String(o.cancellationSettlement||'').replace(/_/g,' ').toLowerCase()||'Financial settlement recorded')}. Original paid amount: ${money(o.cancelledOriginalPaidAmount||0)}.</small></div>`:`<div class="detail-section-title order-detail-delivery-title">Delivery status</div>${deliveryDetailControlsMarkup(o,'orderDetailDelivery')}`}
+  <div class="detail-section-title order-detail-delivery-title">Delivery status</div>
+  ${deliveryDetailControlsMarkup(o,'orderDetailDelivery')}
   <div class="detail-actions">
-   ${!isCancelled?`<button type="button" class="icon-action bill-action" data-order-detail-action="bill" data-id="${esc(o.id)}" title="Open bill in a new tab" aria-label="Open bill in a new tab"><svg viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7zM15 3v5h4M10 12h6M10 16h6"/></svg></button><button type="button" class="icon-action whatsapp-action" data-order-detail-action="whatsapp" data-id="${esc(o.id)}" title="Open WhatsApp reminder" aria-label="Open WhatsApp reminder"><svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z"/><path d="M9 8.5c.5 2 2 3.5 4.5 4.5l1.2-1.2 2 1c-.3 1.6-1.5 2.4-3 2.1-3.8-.8-6.3-3.4-7-7-.2-1.3.7-2.5 2-2.8z"/></svg></button>`:''}
-   ${String(o.orderStatus||'').trim().toLowerCase()!=='cancelled'&&String(o.deliveryStatus||'').trim().toLowerCase()!=='delivered'?`<button type="button" class="icon-action cancel-action" data-order-detail-action="cancel" data-id="${esc(o.id)}" title="Cancel order" aria-label="Cancel order"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>`:''}
-   ${String(o.orderStatus||'').trim().toLowerCase()!=='cancelled'?`<button type="button" class="icon-action edit-action" data-order-detail-action="edit" data-id="${esc(o.id)}" title="Edit order" aria-label="Edit order"><svg viewBox="0 0 24 24"><path d="m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5zM13.8 6.7l3.5 3.5"/></svg></button>`:''}
+   <button type="button" class="icon-action bill-action" data-order-detail-action="bill" data-id="${esc(o.id)}" title="Open bill in a new tab" aria-label="Open bill in a new tab"><svg viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7zM15 3v5h4M10 12h6M10 16h6"/></svg></button>
+   <button type="button" class="icon-action whatsapp-action" data-order-detail-action="whatsapp" data-id="${esc(o.id)}" title="Open WhatsApp reminder" aria-label="Open WhatsApp reminder"><svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z"/><path d="M9 8.5c.5 2 2 3.5 4.5 4.5l1.2-1.2 2 1c-.3 1.6-1.5 2.4-3 2.1-3.8-.8-6.3-3.4-7-7-.2-1.3.7-2.5 2-2.8z"/></svg></button>
+   <button type="button" class="icon-action edit-action" data-order-detail-action="edit" data-id="${esc(o.id)}" title="Edit order" aria-label="Edit order"><svg viewBox="0 0 24 24"><path d="m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5zM13.8 6.7l3.5 3.5"/></svg></button>
    <button type="button" class="icon-action delete-action" data-order-detail-action="delete" data-id="${esc(o.id)}" title="Delete order" aria-label="Delete order"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg></button>
   </div>
  </div>`;
@@ -8315,13 +8260,11 @@ window.openOrderDetails=(id,keepCurrentModal=false)=>{
 
  }
  const detailDeliverySelect=$('orderDetailDeliveryStatus'),detailDeliveryMeta=$('orderDetailDeliveryMeta'),deliverySaveButton=$('orderDetailDeliverySave');
- if(detailDeliverySelect&&deliverySaveButton){
-  const resetDeliverySave=()=>{deliverySaveButton.disabled=!isCompleted;deliverySaveButton.textContent=isCompleted?'Save delivery details':'Complete order to unlock';};
-  detailDeliverySelect.addEventListener('change',()=>{detailDeliveryMeta?.classList.toggle('hidden',!['Shipped','Delivered'].includes(detailDeliverySelect.value));resetDeliverySave();});
-  ['orderDetailDeliveryPartner','orderDetailDeliveryTracking'].forEach(fieldId=>$(fieldId)?.addEventListener('input',resetDeliverySave));
-  deliverySaveButton.onclick=async()=>{deliverySaveButton.disabled=true;deliverySaveButton.textContent='Saving…';try{await saveOrderDelivery(o.id,detailDeliverySelect.value,$('orderDetailDeliveryPartner')?.value,$('orderDetailDeliveryTracking')?.value);window.openOrderDetails(o.id,true);const saved=$('orderDetailDeliverySave');if(saved){saved.disabled=true;saved.textContent='Saved ✓';}showOrderDetailFeedback('Delivery status saved. You can continue with payment or delivery-date updates.');}catch(error){deliverySaveButton.disabled=false;deliverySaveButton.textContent='Save delivery details';alert(error.message||'Unable to save delivery details.');}};
- }
- if(!isCompleted&&!isCancelled){
+ const resetDeliverySave=()=>{deliverySaveButton.disabled=!isCompleted;deliverySaveButton.textContent=isCompleted?'Save delivery details':'Complete order to unlock';};
+ detailDeliverySelect.addEventListener('change',()=>{detailDeliveryMeta.classList.toggle('hidden',!['Shipped','Delivered'].includes(detailDeliverySelect.value));resetDeliverySave();});
+ ['orderDetailDeliveryPartner','orderDetailDeliveryTracking'].forEach(fieldId=>$(fieldId)?.addEventListener('input',resetDeliverySave));
+ deliverySaveButton.onclick=async()=>{deliverySaveButton.disabled=true;deliverySaveButton.textContent='Saving…';try{await saveOrderDelivery(o.id,detailDeliverySelect.value,$('orderDetailDeliveryPartner').value,$('orderDetailDeliveryTracking').value);window.openOrderDetails(o.id,true);const saved=$('orderDetailDeliverySave');saved.disabled=true;saved.textContent='Saved ✓';showOrderDetailFeedback('Delivery status saved. You can continue with payment or delivery-date updates.');}catch(error){deliverySaveButton.disabled=false;deliverySaveButton.textContent='Save delivery details';alert(error.message||'Unable to save delivery details.');}};
+ if(!isCompleted){
   const picker=$('orderDetailDeliveryPicker'),textInput=$('orderDetailDeliveryText');
   picker.value=o.deliveryDate||'';
   textInput.addEventListener('click',()=>{if(picker.showPicker)picker.showPicker();else picker.click();});
@@ -8370,12 +8313,11 @@ if(!document.documentElement.dataset.orderDetailActionsBound){
    if(action==='bill'){const billTab=window.open('about:blank','_blank');if(!billTab)throw new Error('Allow popups for this site to open the bill in a new tab.');await window.openBillInTab(id,billTab);button.disabled=true;button.title='Bill opened in a new tab';showOrderDetailFeedback('Bill opened in a new tab. This order view remains available here.');}
    else if(action==='whatsapp'){button.disabled=true;button.title='Preparing WhatsApp…';await window.whatsappBill(id);button.title='WhatsApp action started';showOrderDetailFeedback('WhatsApp action started. You can continue managing this order here.');}
    else if(action==='edit'){window.editOrder(id,true);}
-   else if(action==='cancel'){const cancelled=await window.cancelOrder(id);if(cancelled){await loadData();window.openOrderDetails(id,true);showOrderDetailFeedback('Order cancelled. The order and financial settlement audit have been retained.');}}
    else if(action==='delete'){const deleted=await window.deleteOrder(id);if(deleted){button.disabled=true;button.title='Order deleted';button.setAttribute('aria-label','Order deleted');document.querySelectorAll('[data-order-detail-action]').forEach(actionButton=>{actionButton.disabled=true;});showOrderDetailFeedback('Order deleted successfully. This detail view is kept open for confirmation.');}}
   }catch(error){if(action!=='delete')button.disabled=false;console.error('Order detail action failed:',error);alert(error.message||'Unable to complete this action.');}
  });
 }
-window.editOrder=(id,returnToDetails=false)=>{const o=orders.find(x=>x.id===id);if(o&&String(o.orderStatus||'').trim().toLowerCase()==='cancelled'){alert('Cancelled orders are retained for history and cannot be edited.');return;}if(o)orderForm(o,returnToDetails)};
+window.editOrder=(id,returnToDetails=false)=>{const o=orders.find(x=>x.id===id);if(o)orderForm(o,returnToDetails)};
 function vastrramSubtractPreviouslyReturnedAdvanceSources(sourceRows,returnLedgerRows=[]){
  const rows=(sourceRows||[]).map(row=>({...row,_left:vastrramMoneyToPaise(row.amount||0,'Advance source amount')}));
  for(const entry of returnLedgerRows||[]){
@@ -8472,14 +8414,14 @@ async function vastrramBuildOrderDeletePlan(orderId){
  }
  return {id,order,orderRef,customerId,publicInvoiceRef,directPaise,autoAdvancePaise,optionalDirectPaise,advancePaise,representedPaid,legacyPaidPaise,legacyUnmatchedPaise,legacyAuditRef,currentAdvanceBalancePaise,paymentRows,advanceRows:advanceRowsActive,allocationRows};
 }
-function vastrramOpenOrderDeleteSettlement(plan,intent='delete'){
+function vastrramOpenOrderDeleteSettlement(plan){
  return new Promise(resolve=>{
   let settled=false;
   const closeButton=$('closeModal');
   const finish=value=>{if(settled)return;settled=true;closeButton?.removeEventListener('click',handleHeaderClose);resolve(value);};
-  const handleHeaderClose=()=>finish(null);
-  const cancelling=intent==='cancel',direct=plan.directPaise,autoAdvance=plan.autoAdvancePaise||0,optionalDirect=plan.optionalDirectPaise??direct,advance=plan.advancePaise,base=`<div class="v255-delete-panel v258-order-payment-delete">
-   <div class="v255-delete-hero"><span class="v255-delete-hero-icon">${cancelling?'⊘':'⌫'}</span><div><small>${cancelling?'ORDER CANCELLATION & PAYMENT SETTLEMENT':'ORDER DELETION & PAYMENT SETTLEMENT'}</small><h3>${cancelling?'Cancel order':'Delete order'} ${esc(plan.order.orderNo||plan.id)}?</h3><p>Bill allocations will be settled. Advance already used on this order is automatically restored to the customer advance balance.</p></div></div>
+  const handleHeaderClose=()=>{if($('modal')?.classList.contains('hidden'))finish(null);};
+  const direct=plan.directPaise,autoAdvance=plan.autoAdvancePaise||0,optionalDirect=plan.optionalDirectPaise??direct,advance=plan.advancePaise,base=`<div class="v255-delete-panel v258-order-payment-delete">
+   <div class="v255-delete-hero"><span class="v255-delete-hero-icon">⌫</span><div><small>ORDER DELETION & PAYMENT SETTLEMENT</small><h3>Delete order ${esc(plan.order.orderNo||plan.id)}?</h3><p>All bill allocations will be removed. Advance already used on this order is automatically restored to the customer advance balance.</p></div></div>
    <div class="v255-delete-summary"><div class="v255-delete-stat"><small>Order value</small><b>${money(plan.order.amount||0)}</b></div><div class="v255-delete-stat"><small>Verified receipt / advance paid</small><b>${money(vastrramPaiseToRupees(plan.representedPaid||0))}</b></div><div class="v255-delete-stat"><small>Direct Cash / UPI received</small><b>${money(vastrramPaiseToRupees(direct))}</b></div><div class="v255-delete-stat"><small>Advance-funded amount</small><b>${money(vastrramPaiseToRupees(advance))}</b></div></div>
    ${plan.legacyUnmatchedPaise>1?`<div class="v255-delete-legacy-warning"><b>Legacy payment summary difference · ${money(vastrramPaiseToRupees(plan.legacyUnmatchedPaise))}</b><span>The old order summary shows ${money(vastrramPaiseToRupees(plan.legacyPaidPaise))} paid, but only ${money(vastrramPaiseToRupees(plan.representedPaid))} is supported by active receipt and advance-allocation records. The unsupported difference will not be credited to customer advance. A permanent audit note will be saved with the deleted order ID.</span></div>`:''}
    ${autoAdvance>0?`<div class="v255-delete-live-total"><span>Shared receipt amount automatically moved to advance</span><b>${money(vastrramPaiseToRupees(autoAdvance))}</b></div><div class="v255-delete-note">This amount belongs to the deleted bill only. Other bills paid by the same receipt keep their existing allocations and receipt history.</div>`:''}
@@ -8488,25 +8430,23 @@ function vastrramOpenOrderDeleteSettlement(plan,intent='delete'){
     <label class="v255-delete-choice is-void"><input type="radio" name="v255OrderDirectSettlement" value="void"><span><b>Void the direct payment allocation</b><small>${money(vastrramPaiseToRupees(optionalDirect))} will not be added to advance. Its receipt will be marked void/reversed where the whole receipt is no longer active.</small></span></label>`:''}
    ${advance>0?`<div class="v255-delete-live-total"><span>Advance automatically returned</span><b>${money(vastrramPaiseToRupees(advance))}</b></div>`:''}
    <div class="v255-delete-live-total" id="v255OrderDeleteNewBalance"><span>New customer advance balance</span><b>${money(vastrramPaiseToRupees(plan.currentAdvanceBalancePaise+advance+autoAdvance+optionalDirect))}</b></div>
-   ${cancelling?`<label class="v255-order-cancel-reason"><b>Cancellation reason *</b><textarea id="v255OrderCancelReason" rows="3" maxlength="500" placeholder="Enter why this order is being cancelled" required></textarea></label><div class="v255-delete-warning">The order will remain in VastrRam as a cancelled record for history and audit. Its public invoice and payment link will be removed. The financial settlement cannot be undone from this action.</div>`:`<div class="v255-delete-warning">This permanently deletes the order. Its receipt records remain in payment history; the order-linked allocations are reversed. This action cannot be undone.</div>`}
-   <div class="v255-delete-footer"><button type="button" class="v255-delete-cancel" id="v255OrderDeleteCancel">Keep order</button><button type="button" class="v255-delete-confirm" id="v255OrderDeleteConfirm">${cancelling?'Confirm cancellation':'Confirm & delete order'}</button></div>
+   <div class="v255-delete-warning">This permanently deletes the order. Its receipt records remain in payment history; the order-linked allocations are reversed. This action cannot be undone.</div>
+   <div class="v255-delete-footer"><button type="button" class="v255-delete-cancel" id="v255OrderDeleteCancel">Keep order</button><button type="button" class="v255-delete-confirm" id="v255OrderDeleteConfirm">Confirm & delete order</button></div>
   </div>`;
-  openModal(cancelling?'Cancel order':'Delete order',base);
+  openModal('Delete order',base);
   const radios=[...document.querySelectorAll('input[name="v255OrderDirectSettlement"]')],balance=$('v255OrderDeleteNewBalance');
   const update=()=>{const move=optionalDirect>0?($('modalContent')?.querySelector('input[name="v255OrderDirectSettlement"]:checked')?.value==='advance'):false;const newBalance=plan.currentAdvanceBalancePaise+advance+autoAdvance+(move?optionalDirect:0);if(balance)balance.innerHTML=`<span>New customer advance balance</span><b>${money(vastrramPaiseToRupees(newBalance))}</b>`;};
   radios.forEach(radio=>radio.addEventListener('change',update));update();
   closeButton?.addEventListener('click',handleHeaderClose);
   $('v255OrderDeleteCancel').onclick=()=>{closeModal();finish(null);};
-  $('v255OrderDeleteConfirm').onclick=()=>{if(settled)return;const move=optionalDirect>0?($('modalContent')?.querySelector('input[name="v255OrderDirectSettlement"]:checked')?.value==='advance'):false;const reason=String($('v255OrderCancelReason')?.value||'').trim();if(cancelling&&reason.length<3){$('v255OrderCancelReason')?.focus();alert('Enter a cancellation reason (at least 3 characters).');return;}const button=$('v255OrderDeleteConfirm');button.disabled=true;button.textContent='Processing…';finish({moveDirectToAdvance:move,cancellationReason:reason});};
+  $('v255OrderDeleteConfirm').onclick=()=>{if(settled)return;const move=optionalDirect>0?($('modalContent')?.querySelector('input[name="v255OrderDirectSettlement"]:checked')?.value==='advance'):false;const button=$('v255OrderDeleteConfirm');button.disabled=true;button.textContent='Processing…';finish({moveDirectToAdvance:move});};
  });
 }
-async function vastrramDeleteOrderWithSettlementAtomic(plan,moveDirectToAdvance,{cancelInsteadOfDelete=false,cancellationReason=''}={}){
+async function vastrramDeleteOrderWithSettlementAtomic(plan,moveDirectToAdvance){
  const id=plan.id,customerId=plan.customerId,orderRef=plan.orderRef,serverAt=firebase.firestore.FieldValue.serverTimestamp();
- const settlementPrefix=cancelInsteadOfDelete?'ORDER-CANCEL':'ORDER-DELETE';
- const cancelEventRef=cancelInsteadOfDelete?db.collection('paymentHistoryEvents').doc(`ORDER-CANCEL-${encodeURIComponent(id)}`):null;
  const needsBalance=Boolean(customerId&&(plan.directPaise>0||plan.advancePaise>0));const customerRef=needsBalance?db.collection('customers').doc(customerId):null,balanceRef=needsBalance?db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.advanceBalances).doc(customerId):null;
  const directPlans=plan.paymentRows.map(row=>{
-  const reversalId=`${settlementPrefix}-PAY-${encodeURIComponent(row.id)}-${encodeURIComponent(id)}`;
+  const reversalId=`ORDER-DELETE-PAY-${encodeURIComponent(row.id)}-${encodeURIComponent(id)}`;
   const reversalRef=db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.allocations).doc(reversalId);
   const eventRef=db.collection('paymentHistoryEvents').doc(reversalId);
   const creditRef=(moveDirectToAdvance||row.sharedAcrossBills)?db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.advanceLedger).doc(reversalId):null;
@@ -8514,11 +8454,11 @@ async function vastrramDeleteOrderWithSettlementAtomic(plan,moveDirectToAdvance,
  });
  const advancePlans=plan.advanceRows.map(row=>{
   const returnId=`ADV-RETURN-${encodeURIComponent(row.allocationId)}`;
-  const reversalRef=db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.allocations).doc(`${settlementPrefix}-ADV-REV-${encodeURIComponent(row.allocationId)}`);
+  const reversalRef=db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.allocations).doc(`ORDER-DELETE-ADV-REV-${encodeURIComponent(row.allocationId)}`);
   return {...row,returnRef:db.collection(VASTRRAM_FINANCIAL_COLLECTIONS.advanceLedger).doc(returnId),reversalRef};
  });
  const publicStatusRef=db.collection('publicPaymentStatus').doc(id);
- const refs=[orderRef,...(customerRef?[customerRef,balanceRef]:[]),...(plan.publicInvoiceRef?[plan.publicInvoiceRef]:[]),publicStatusRef,...(plan.legacyAuditRef?[plan.legacyAuditRef]:[]),...(cancelEventRef?[cancelEventRef]:[]),
+ const refs=[orderRef,...(customerRef?[customerRef,balanceRef]:[]),...(plan.publicInvoiceRef?[plan.publicInvoiceRef]:[]),publicStatusRef,...(plan.legacyAuditRef?[plan.legacyAuditRef]:[]),
   ...directPlans.flatMap(row=>[row.paymentRef,...row.allAllocations.map(item=>item.ref),row.reversalRef,row.eventRef,...(row.creditRef?[row.creditRef]:[])]),
   ...advancePlans.flatMap(row=>[row.allocationRef,row.advanceEntryRef,row.returnRef,row.reversalRef])];
  const unique=[...new Map(refs.map(ref=>[ref.path,ref])).values()],snapByPath=new Map();let result=null;
@@ -8527,12 +8467,11 @@ async function vastrramDeleteOrderWithSettlementAtomic(plan,moveDirectToAdvance,
   const snapshots=await Promise.all(unique.map(ref=>transaction.get(ref)));unique.forEach((ref,index)=>snapByPath.set(ref.path,snapshots[index]));
   const orderSnap=snapByPath.get(orderRef.path);if(!orderSnap?.exists)throw new Error('Order no longer exists. Refresh and retry.');
   const liveOrder=orderSnap.data()||{};if(String(liveOrder.customerId||'')!==customerId||vastrramMoneyToPaise(liveOrder.paidAmount||0,'Current order paid amount')!==vastrramMoneyToPaise(plan.order.paidAmount||0,'Saved order paid amount'))throw new Error('This order or its paid amount changed in another session. Refresh and retry.');
-  if(cancelInsteadOfDelete){if(String(liveOrder.orderStatus||'').trim().toLowerCase()==='cancelled'||liveOrder.cancelled===true)throw new Error('This order is already cancelled. Refresh the Orders list.');if(String(liveOrder.deliveryStatus||'').trim().toLowerCase()==='delivered')throw new Error('A delivered order cannot be cancelled from this workflow.');if(!cancelEventRef||snapByPath.get(cancelEventRef.path)?.exists)throw new Error('A cancellation audit already exists for this order. Refresh and reconcile before retrying.');if(String(cancellationReason||'').trim().length<3)throw new Error('Enter a cancellation reason before confirming.');}
   let currentBalance=0;if(balanceRef){const customerSnap=snapByPath.get(customerRef.path),balanceSnap=snapByPath.get(balanceRef.path);if(!customerSnap?.exists||!balanceSnap?.exists)throw new Error('Customer or advance balance is missing. Reconcile before deleting.');const data=balanceSnap.data()||{};currentBalance=Number.isInteger(data.balancePaise)?data.balancePaise:vastrramMoneyToPaise(data.balance||0,'Current customer advance');if(currentBalance!==plan.currentAdvanceBalancePaise)throw new Error('Customer advance changed in another session. Refresh and retry.');}
   let directCredit=0,advanceReturned=0;const projectedBalanceAfterSettlement=currentBalance+(plan.autoAdvancePaise||0)+(moveDirectToAdvance?(plan.optionalDirectPaise??plan.directPaise):0)+plan.advancePaise;
   for(const row of directPlans){
    const paymentSnap=snapByPath.get(row.paymentRef.path);if(!paymentSnap?.exists)throw new Error(`Payment ${row.id} is missing. Refresh and retry.`);
-   if(snapByPath.get(row.eventRef.path)?.exists||row.allAllocations.length&&snapByPath.get(row.reversalRef.path)?.exists||row.creditRef&&snapByPath.get(row.creditRef.path)?.exists)throw new Error(`Payment ${row.id} already has an order settlement record. Refresh and retry.`);
+   if(snapByPath.get(row.eventRef.path)?.exists||row.allAllocations.length&&snapByPath.get(row.reversalRef.path)?.exists||row.creditRef&&snapByPath.get(row.creditRef.path)?.exists)throw new Error(`Payment ${row.id} already has an order-deletion settlement record. Refresh and retry.`);
    const payment=paymentSnap.data()||{};if(String(payment.customerId||'')!==customerId||(payment.status||'Active')!=='Active')throw new Error(`Payment ${row.id} changed or is no longer active. Refresh and retry.`);
    const amountPaise=vastrramMoneyToPaise(payment.amount||0,'Payment amount'),allocatedPaise=vastrramMoneyToPaise(payment.allocatedAmount||0,'Payment allocated amount'),advancePaise=vastrramMoneyToPaise(payment.advanceAdded||0,'Payment advance amount'),voidedPaise=vastrramMoneyToPaise(payment.voidedAmount||0,'Payment voided amount');
    let liveMap=new Map();
@@ -8549,8 +8488,8 @@ async function vastrramDeleteOrderWithSettlementAtomic(plan,moveDirectToAdvance,
    if(moveThisAllocationToAdvance){update.reallocatedAmount=vastrramPaiseToRupees(vastrramMoneyToPaise(payment.reallocatedAmount||0,'Previously reallocated amount')+row.targetPaise);update.reallocatedAt=serverAt;if(nextAllocated===0&&nextAdvance>0&&nextVoided===0)update.status='ReallocatedToAdvance';}
    else{update.voidedAt=serverAt;update.voidedWithoutAdvance=nextAllocated===0&&nextAdvance===0&&nextVoided>=amountPaise;if(update.voidedWithoutAdvance)update.status='VoidedWithoutAdvance';}
    transaction.update(row.paymentRef,update);
-   if(row.allAllocations.length)transaction.set(row.reversalRef,{allocationId:row.reversalRef.id,paymentId:row.id,customerId,orderId:id,amount:vastrramPaiseToRupees(row.targetPaise),amountDelta:-vastrramPaiseToRupees(row.targetPaise),allocationType:'PAYMENT_REALLOCATION_REVERSAL',source:moveThisAllocationToAdvance?(cancelInsteadOfDelete?'ORDER_CANCELLED_PAYMENT_MOVED_TO_ADVANCE':'ORDER_DELETED_PAYMENT_MOVED_TO_ADVANCE'):(cancelInsteadOfDelete?'ORDER_CANCELLED_PAYMENT_VOIDED_WITHOUT_ADVANCE':'ORDER_DELETED_PAYMENT_VOIDED_WITHOUT_ADVANCE'),createdAt:serverAt});
-   transaction.set(row.eventRef,{eventId:row.eventRef.id,paymentId:row.id,customerId,orderId:id,eventType:moveThisAllocationToAdvance?(cancelInsteadOfDelete?'ORDER_CANCELLED_PAYMENT_MOVED_TO_ADVANCE':'ORDER_DELETED_PAYMENT_MOVED_TO_ADVANCE'):(cancelInsteadOfDelete?'ORDER_CANCELLED_PAYMENT_VOIDED_WITHOUT_ADVANCE':'ORDER_DELETED_PAYMENT_VOIDED_WITHOUT_ADVANCE'),amount:vastrramPaiseToRupees(row.targetPaise),createdAt:serverAt});
+   if(row.allAllocations.length)transaction.set(row.reversalRef,{allocationId:row.reversalRef.id,paymentId:row.id,customerId,orderId:id,amount:vastrramPaiseToRupees(row.targetPaise),amountDelta:-vastrramPaiseToRupees(row.targetPaise),allocationType:'PAYMENT_REALLOCATION_REVERSAL',source:moveThisAllocationToAdvance?'ORDER_DELETED_PAYMENT_MOVED_TO_ADVANCE':'ORDER_DELETED_PAYMENT_VOIDED_WITHOUT_ADVANCE',createdAt:serverAt});
+   transaction.set(row.eventRef,{eventId:row.eventRef.id,paymentId:row.id,customerId,orderId:id,eventType:moveThisAllocationToAdvance?'ORDER_DELETED_PAYMENT_MOVED_TO_ADVANCE':'ORDER_DELETED_PAYMENT_VOIDED_WITHOUT_ADVANCE',amount:vastrramPaiseToRupees(row.targetPaise),createdAt:serverAt});
    if(moveThisAllocationToAdvance){directCredit+=row.targetPaise;transaction.set(row.creditRef,{entryId:row.creditRef.id,customerId,entryType:'CREDIT',source:'PAYMENT_REALLOCATED_TO_ADVANCE',paymentId:row.id,orderId:id,amount:vastrramPaiseToRupees(row.targetPaise),paymentMode:payment.paymentMode||'',transactionId:payment.transactionId||'',paymentDateISO:payment.paymentDateISO||'',paymentTimeIST:payment.paymentTimeIST||'',sourcePayments:[{paymentId:row.id,amount:vastrramPaiseToRupees(row.targetPaise),paymentMode:payment.paymentMode||'',transactionId:payment.transactionId||'',paymentDateISO:payment.paymentDateISO||'',paymentTimeIST:payment.paymentTimeIST||'',receiptAmount:payment.amount||0,sourceLabel:'Payment moved to advance'}],occurredAt:payment.paymentDateTime||serverAt,balanceAfter:vastrramPaiseToRupees(projectedBalanceAfterSettlement),createdAt:serverAt});}
   }
   for(const row of advancePlans){
@@ -8560,8 +8499,8 @@ async function vastrramDeleteOrderWithSettlementAtomic(plan,moveDirectToAdvance,
    const currentAllocation=allocationSnap.data()||{},currentDebit=debitSnap.data()||{};
    if(currentAllocation.allocationType!=='ADVANCE'||String(currentAllocation.orderId||'')!==id||String(currentAllocation.advanceEntryId||'')!==String(row.allocation.advanceEntryId)||vastrramMoneyToPaise(currentAllocation.amount||0,'Current advance allocation')!==vastrramMoneyToPaise(row.allocation.amount||0,'Saved advance allocation'))throw new Error('An advance allocation changed in another session. Refresh and retry.');
    if(String(currentDebit.customerId||'')!==customerId||String(currentDebit.entryType||'').toUpperCase()!=='DEBIT')throw new Error('The original advance debit changed. Reconcile before deleting.');
-   transaction.set(row.reversalRef,{allocationId:row.reversalRef.id,customerId,orderId:id,advanceEntryId:String(row.allocation.advanceEntryId),originalAllocationId:row.allocationId,source:cancelInsteadOfDelete?'ORDER_CANCELLED_ADVANCE_RETURNED_TO_BALANCE':'ORDER_DELETED_ADVANCE_RETURNED_TO_BALANCE',allocationType:'ADVANCE_APPLICATION_VOID_REVERSAL',amount:vastrramPaiseToRupees(row.amountPaise),createdAt:serverAt});
-   transaction.set(row.returnRef,{entryId:row.returnRef.id,customerId,entryType:'CREDIT',source:'ADVANCE_APPLICATION_RETURNED_TO_ADVANCE',settlementType:cancelInsteadOfDelete?'ORDER_CANCELLATION':'ORDER_DELETION',amount:vastrramPaiseToRupees(row.amountPaise),originalAdvanceEntryId:String(row.allocation.advanceEntryId),originalAllocationId:row.allocationId,orderId:id,sourcePayments:row.sourcePayments,occurredAt:serverAt,balanceAfter:vastrramPaiseToRupees(projectedBalanceAfterSettlement),createdAt:serverAt});
+   transaction.set(row.reversalRef,{allocationId:row.reversalRef.id,customerId,orderId:id,advanceEntryId:String(row.allocation.advanceEntryId),originalAllocationId:row.allocationId,source:'ORDER_DELETED_ADVANCE_RETURNED_TO_BALANCE',allocationType:'ADVANCE_APPLICATION_VOID_REVERSAL',amount:vastrramPaiseToRupees(row.amountPaise),createdAt:serverAt});
+   transaction.set(row.returnRef,{entryId:row.returnRef.id,customerId,entryType:'CREDIT',source:'ADVANCE_APPLICATION_RETURNED_TO_ADVANCE',amount:vastrramPaiseToRupees(row.amountPaise),originalAdvanceEntryId:String(row.allocation.advanceEntryId),originalAllocationId:row.allocationId,orderId:id,sourcePayments:row.sourcePayments,occurredAt:serverAt,balanceAfter:vastrramPaiseToRupees(projectedBalanceAfterSettlement),createdAt:serverAt});
    advanceReturned+=row.amountPaise;
   }
   const totalCredit=directCredit+advanceReturned;
@@ -8571,13 +8510,8 @@ async function vastrramDeleteOrderWithSettlementAtomic(plan,moveDirectToAdvance,
    transaction.set(plan.legacyAuditRef,{eventId:plan.legacyAuditRef.id,eventType:'ORDER_DELETED_WITH_UNVERIFIED_LEGACY_PAID_SUMMARY',orderId:id,orderNo:String(plan.order.orderNo||id),customerId,recordedOrderPaidAmount:vastrramPaiseToRupees(plan.legacyPaidPaise),verifiedReceiptAndAdvanceAmount:vastrramPaiseToRupees(plan.representedPaid),unverifiedDifferenceAmount:vastrramPaiseToRupees(plan.legacyUnmatchedPaise),notes:'The legacy order paid summary exceeded verifiable active payment receipts and advance allocations. The unsupported difference was not credited to customer advance.',createdAt:serverAt});
   }
   if(plan.publicInvoiceRef)transaction.delete(plan.publicInvoiceRef);
-  transaction.delete(publicStatusRef);
-  if(cancelInsteadOfDelete){
-   const originalPaid=vastrramPaiseToRupees(vastrramMoneyToPaise(liveOrder.paidAmount||0,'Original cancelled-order paid amount'));
-   transaction.set(orderRef,{orderStatus:'Cancelled',paymentStatus:'Cancelled',cancelled:true,cancelledAt:serverAt,cancelledBy:String(auth.currentUser?.uid||''),cancellationReason:String(cancellationReason||'').trim(),cancellationSettlement:moveDirectToAdvance?'MOVE_DIRECT_TO_ADVANCE':'VOID_DIRECT_ALLOCATION',cancelledOriginalPaidAmount:originalPaid,cancelledDirectPaymentAmount:vastrramPaiseToRupees(plan.directPaise||0),cancelledAdvanceAppliedAmount:vastrramPaiseToRupees(plan.advancePaise||0),cancelledDirectMovedToAdvance:vastrramPaiseToRupees(directCredit),cancelledAdvanceReturned:vastrramPaiseToRupees(advanceReturned),paidAmount:0,balanceAmount:0,updatedAt:serverAt},{merge:true});
-   transaction.set(cancelEventRef,{eventId:cancelEventRef.id,eventType:'ORDER_CANCELLED_WITH_FINANCIAL_SETTLEMENT',orderId:id,orderNo:String(liveOrder.orderNo||id),customerId,cancellationReason:String(cancellationReason||'').trim(),cancellationSettlement:moveDirectToAdvance?'MOVE_DIRECT_TO_ADVANCE':'VOID_DIRECT_ALLOCATION',originalOrderAmount:Number(liveOrder.amount||0),originalPaidAmount:originalPaid,directPaymentMovedToAdvance:vastrramPaiseToRupees(directCredit),advanceReturned:vastrramPaiseToRupees(advanceReturned),createdAt:serverAt},{merge:false});
-  }else transaction.delete(orderRef);
-  result={orderId:id,customerId,cancelled:cancelInsteadOfDelete,directMovedToAdvance:vastrramPaiseToRupees(directCredit),advanceReturned:vastrramPaiseToRupees(advanceReturned),newAdvanceBalance:vastrramPaiseToRupees(currentBalance+directCredit+advanceReturned),paymentsProcessed:directPlans.length,advanceAllocationsReturned:advancePlans.length};
+  transaction.delete(publicStatusRef);transaction.delete(orderRef);
+  result={orderId:id,customerId,directMovedToAdvance:vastrramPaiseToRupees(directCredit),advanceReturned:vastrramPaiseToRupees(advanceReturned),newAdvanceBalance:vastrramPaiseToRupees(currentBalance+directCredit+advanceReturned),paymentsProcessed:directPlans.length,advanceAllocationsReturned:advancePlans.length};
  });
  return result;
 }
@@ -8609,31 +8543,6 @@ window.deleteOrder=async(id,skipConfirm=false)=>{
   alert(`Order was not deleted. ${message}`);return false;
  }
 };
-window.cancelOrder=async(id)=>{
- const order=orders.find(row=>String(row.id)===String(id));if(!order){alert('Order was not found. Refresh and try again.');return false;}
- if(String(order.orderStatus||'').trim().toLowerCase()==='cancelled'||order.cancelled===true){alert('This order is already cancelled.');return false;}
- if(String(order.deliveryStatus||'').trim().toLowerCase()==='delivered'){alert('A delivered order cannot be cancelled from this workflow.');return false;}
- let plan;try{plan=await vastrramBuildOrderDeletePlan(id);}catch(error){alert(`Order was not cancelled. ${error.message||'Unable to verify financial history.'}`);return false;}
- if(plan.legacyUnmatchedPaise>1){alert(`Order was not cancelled. Its saved paid total exceeds verified receipts/advance allocations by ${money(vastrramPaiseToRupees(plan.legacyUnmatchedPaise))}. Reconcile this difference before cancellation.`);return false;}
- let settlementModalOpened=true;
- try{
-  const choice=await vastrramOpenOrderDeleteSettlement(plan,'cancel');if(!choice)return false;
-  const result=await vastrramDeleteOrderWithSettlementAtomic(plan,choice.moveDirectToAdvance,{cancelInsteadOfDelete:true,cancellationReason:choice.cancellationReason});
-  if(settlementModalOpened&&!$('modal')?.classList.contains('hidden'))closeModal();
-  try{await loadData();}catch(refreshError){console.warn('Order cancellation committed, but the local list refresh failed:',refreshError);}
-  if(plan.customerId){try{await syncPublicCustomerAccount(plan.customerId);}catch(syncError){console.warn('Order cancellation committed, but public account refresh failed:',syncError);}}
-  void notifyOrderChangeInstantly(id);
-  status(`Order ${order.orderNo||id} cancelled. ${result.directMovedToAdvance?money(result.directMovedToAdvance)+' moved to customer advance. ':''}${result.advanceReturned?money(result.advanceReturned)+' advance restored.':''} The cancelled order remains in history.`,'appStatus');
-  if($('modal')&&!$('modal').classList.contains('hidden'))window.openOrderDetails(id,true);
-  return true;
- }catch(error){
-  console.error('Order cancellation/settlement failed:',error);
-  if(settlementModalOpened&&!$('modal')?.classList.contains('hidden'))closeModal();
-  const message=error?.code==='permission-denied'?'Supabase denied this cancellation. Verify administrator access and database permissions.':(error.message||'The financial records could not be reconciled.');
-  alert(`Order was not cancelled. ${message}`);return false;
- }
-};
-
 $('addOrderBtn').addEventListener('click',()=>{try{orderForm();}catch(error){console.error(error);alert('Could not open order form: '+error.message);}});
 function download(name,data,type='application/json;charset=utf-8'){
  const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');

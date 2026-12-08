@@ -16168,23 +16168,3 @@ body.public-delivery-mode #appView:not(.hidden):not([hidden]){
 .cp-add-transaction-field[hidden],
 .cp-add-transaction-field[aria-hidden="true"]{display:none!important}
 #modal.cp-add-payment-modal .cp-add-transaction-field:not([hidden]):not([aria-hidden="true"]){display:grid!important}
-
-/* v337 Stage 6: customer advance refunds and safe order cancellation */
-.customer-advance-modes{grid-template-columns:repeat(3,minmax(0,1fr))!important}
-.customer-advance-modes button[data-advance-mode="refund"].active{background:linear-gradient(135deg,#fff0f0,#ffe0e0);color:#a72c43;border-color:#f2c3cb;box-shadow:0 3px 9px #a72c4314}
-.customer-advance-modes button{white-space:nowrap}
-.v255-order-cancel-reason{display:grid;gap:6px;margin:12px 0}
-.v255-order-cancel-reason textarea{width:100%;resize:vertical;border:1px solid #d8deea;border-radius:12px;padding:11px 12px;font:inherit;background:#fff;color:#17243a}
-.v255-order-cancel-reason textarea:focus{outline:2px solid #d88c9a;outline-offset:1px}
-.cancel-action{color:#a52c43!important}
-.orders-v239-action.is-cancel{color:#a52c43!important;border-color:#f0c9d0!important;background:#fff7f8!important}
-.v337-cancelled-order-summary{border:1px solid #f0c9d0;background:#fff7f8;padding:12px;border-radius:12px}
-.v337-cancelled-order-summary small{display:block;margin-top:7px;color:#68758c}
-@media(max-width:520px){.customer-advance-modes button{font-size:10px!important;padding:9px 3px!important;gap:4px!important}.customer-advance-modes button svg{width:13px;height:13px}}
-
-/* Stage 6: retained cancelled orders are visible but clearly inactive. */
-.orders-table tbody tr.row-cancelled{background:#f6f7f9!important;color:#677487!important;box-shadow:inset 0 0 0 9999px #f6f7f9!important;}
-.status-cancelled{color:#667085!important;background:#eef1f5!important;border-color:#d5dae2!important;}
-.orders-v239-card.is-cancelled{background:#f6f7f9!important;border-color:#d7dce4!important;box-shadow:inset 0 0 0 1px #e4e7ec!important;}
-.orders-v239-status-label.is-cancelled{color:#667085!important;background:#eef1f5!important;border-color:#d5dae2!important;}
-.delivery-progress-cancelled{border-color:#d7dce4!important;background:#f6f7f9!important;}
