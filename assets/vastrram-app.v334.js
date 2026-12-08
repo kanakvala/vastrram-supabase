@@ -1,5 +1,6 @@
 
 
+const VASTRRAM_DELIVERY_STAGES=['Ordered','Ready to ship','Shipped','Delivered'];
 const __vastrramLazyScripts=Object.create(null);
 function loadVastrRamLibrary(key,src,isReady){
  if(isReady&&isReady())return Promise.resolve(true);
@@ -7876,7 +7877,6 @@ document.querySelectorAll('.status-filter-group').forEach(group=>group.querySele
  
  
 
-const VASTRRAM_DELIVERY_STAGES=['Ordered','Ready to ship','Shipped','Delivered'];
 function isOrderCompleted(order){return String(order&&order.orderStatus||'').trim().toLowerCase()==='completed'||!!(order&&order.completedDate);}
 function deliveryStatusOf(order){
  if(!isOrderCompleted(order))return 'Ordered';
