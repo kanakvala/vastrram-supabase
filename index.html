@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="application-name" content="VastrRam">
 
-<link rel="preload" href="/assets/vastrram-styles.v341.css" as="style"><link rel="stylesheet" href="/assets/vastrram-styles.v341.css">
+<link rel="preload" href="/assets/vastrram-styles.v343.css" as="style"><link rel="stylesheet" href="/assets/vastrram-styles.v343.css">
 
 
 
@@ -439,14 +439,14 @@
      <span class="dashboard-panel-heading-icon month-heading-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2a14 14 0 1 0 14 14H16zM19 2.4V13h10.6A14 14 0 0 0 19 2.4Z"/></svg></span>
      <div><b>Current Month Summary</b></div>
     </div>
-    <article class="dashboard-summary-tile summary-orders">
-     <span class="dashboard-summary-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 8h5l5.2 24h22.5l5-17H13"/><circle cx="19" cy="39" r="3.2"/><circle cx="35" cy="39" r="3.2"/></svg></span>
-     <div class="dashboard-summary-copy">
-      <small>Current Month Orders to Complete</small>
-      <b id="mMonthOrders">0/0</b>
-      <span id="mMonthOrdersCaption">0 completed · 0 due this month</span>
+    <article class="dashboard-summary-tile summary-orders summary-orders-modern">
+     <span class="dashboard-summary-icon summary-orders-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 8h5l5.2 24h22.5l5-17H13"/><circle cx="19" cy="39" r="3.2"/><circle cx="35" cy="39" r="3.2"/></svg></span>
+     <div class="dashboard-summary-copy summary-orders-copy">
+      <small class="summary-orders-label">Current Month Orders to Complete</small>
+      <b id="mMonthOrders" class="summary-orders-value">0/0</b>
+      <span id="mMonthOrdersCaption" class="summary-orders-caption">0 completed · 0 due this month</span>
      </div>
-     <div class="dashboard-progress-ring" id="monthOrdersRing" style="--progress:0%"><span id="monthOrdersPercent">0%</span></div>
+     <div class="dashboard-progress-ring summary-orders-ring" id="monthOrdersRing" style="--progress:0%"><span id="monthOrdersPercent">0%</span></div>
     </article>
     <article class="dashboard-summary-tile summary-sales">
      <span class="dashboard-summary-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 8H13M30 15H13M13 8c15 0 17 17 0 17h19M13 25l18 16"/></svg></span>
@@ -578,7 +578,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script defer src="/assets/vastrram-supabase-config.js"></script>
 <script defer src="/assets/vastrram-supabase-compat.v3.js"></script>
-<script defer src="/assets/vastrram-app.v341.js"></script>
+<script defer src="/assets/vastrram-app.v343.js"></script>
 <script defer src="/assets/vastrram-delivery-runtime.v309.js"></script>
 <script defer src="/assets/vastrram-themed-dialog-runtime.v309.js"></script>
 
