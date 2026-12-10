@@ -230,8 +230,10 @@
         const changedRow = payload?.new?.collection_path ? payload.new : payload?.old;
         const changedPath = changedRow?.collection_path;
         if (!changedPath) return;
+        // A single financial operation may update several rows. Coalesce the
+        // resulting Realtime events so the same collection is fetched once.
         for (const listener of [...activeSnapshotListeners]) {
-          if (listener.active && listener.path === changedPath) void listener.refresh();
+          if (listener.active && listener.path === changedPath) listener.scheduleRefresh();
         }
       })
       .subscribe(state => {
@@ -240,7 +242,7 @@
           // Every listener performs its own initial read. After the first join,
           // refresh on subsequent reconnects to cover changes during downtime.
           if (hasEverSubscribed) {
-            for (const listener of [...activeSnapshotListeners]) if (listener.active) void listener.refresh();
+            for (const listener of [...activeSnapshotListeners]) if (listener.active) listener.scheduleRefresh();
           }
           hasEverSubscribed = true;
           return;
@@ -261,6 +263,30 @@
     sharedRealtimeChannel = null;
     sharedRealtimeClient = null;
     if (c) { try { void c.removeChannel(channel); } catch (_) { /* best effort */ } }
+  }
+
+  // Keep server-side filtering deliberately conservative. These are stable,
+  // top-level string identifiers/status fields used by the CRM. JSONB containment
+  // is exact and can use the existing jsonb_path_ops GIN index. Every result is
+  // still re-checked by the compatibility matcher before it reaches the app.
+  const SERVER_JSON_EQUALITY_FIELDS = new Set([
+    'customerId', 'orderId', 'paymentId', 'advanceEntryId', 'transactionId',
+    'originalAllocationId', 'allocationId', 'status', 'paymentStatus',
+    'orderStatus', 'deliveryStatus', 'type', 'recordType'
+  ]);
+  function applyServerSafeFilters(query, filters) {
+    let pushed = 0;
+    for (const filter of filters) {
+      if (filter.field === '__document_id__' && filter.op === '==' && typeof filter.value === 'string') {
+        query = query.eq('doc_id', filter.value);
+        pushed += 1;
+      } else if (filter.op === '==' && SERVER_JSON_EQUALITY_FIELDS.has(filter.field)
+        && typeof filter.value === 'string') {
+        query = query.contains('data', { [filter.field]: filter.value });
+        pushed += 1;
+      }
+    }
+    return { query, pushed };
   }
 
   class Query {
@@ -307,21 +333,35 @@
           version: 0
         })).filter(row => row.doc_id));
       } else {
-        // PostgREST applies a server-side row cap. Page explicitly so a larger VastrRam
-        // collection is never silently truncated at the default 1,000-row limit.
-        for (let offset = 0; ; offset += 1000) {
-          const { data, error } = await c.from('vastrram_documents')
-            .select('path,collection_path,doc_id,data,version,updated_at')
-            .eq('collection_path', this.path)
-            .order('path', { ascending: true })
-            .range(offset, offset + 999);
+        // Push safe equality filters into Postgres before rows cross the network.
+        // The old adapter downloaded every document in a collection and filtered
+        // them in the browser, even for customer/payment-specific queries.
+        const baseQuery = c.from('vastrram_documents')
+          .select('path,collection_path,doc_id,data,version,updated_at')
+          .eq('collection_path', this.path);
+        const optimized = applyServerSafeFilters(baseQuery, this.filters);
+        const canLimitOnServer = optimized.pushed === this.filters.length
+          && this.orderings.length === 0 && !this.cursor && this.max !== null;
+        const query = optimized.query.order('path', { ascending: true });
+        if (canLimitOnServer) {
+          const { data, error } = await query.limit(this.max);
           if (error) throw makeError(error);
-          const page = data || [];
-          rows.push(...page.map(row => ({ ...row, data: row.data || {} })));
-          if (page.length < 1000) break;
+          rows.push(...(data || []).map(row => ({ ...row, data: row.data || {} })));
+        } else {
+          // Explicit paging prevents silent truncation above PostgREST's 1,000-row cap.
+          for (let offset = 0; ; offset += 1000) {
+            const { data, error } = await query.range(offset, offset + 999);
+            if (error) throw makeError(error);
+            const page = data || [];
+            rows.push(...page.map(row => ({ ...row, data: row.data || {} })));
+            if (page.length < 1000) break;
+          }
         }
       }
-      writeCache(this.path, rows);
+      // Only persist complete collection snapshots used by cache-first startup.
+      // Never replace a full cached collection with a filtered/limited subset.
+      if (!this.filters.length && this.max === null && !this.cursor
+        && (this.path === 'customers' || this.path === 'orders')) writeCache(this.path, rows);
       return this._buildSnapshot(rows);
     }
     _buildSnapshot(rows) {
@@ -357,9 +397,17 @@
         path: this.path,
         active: true,
         error,
+        refreshTimer: null,
         refresh: () => this.get()
           .then(snapshot => { if (active) next(snapshot); })
-          .catch(err => { if (active && typeof error === 'function') error(err); })
+          .catch(err => { if (active && typeof error === 'function') error(err); }),
+        scheduleRefresh: () => {
+          if (listener.refreshTimer) clearTimeout(listener.refreshTimer);
+          listener.refreshTimer = setTimeout(() => {
+            listener.refreshTimer = null;
+            if (active) void listener.refresh();
+          }, 75);
+        }
       };
       activeSnapshotListeners.add(listener);
       try {
@@ -374,6 +422,8 @@
         if (!active) return;
         active = false;
         listener.active = false;
+        if (listener.refreshTimer) clearTimeout(listener.refreshTimer);
+        listener.refreshTimer = null;
         activeSnapshotListeners.delete(listener);
         releaseSharedRealtimeChannelIfIdle();
       };
@@ -392,7 +442,17 @@
     const bytes = new Uint8Array(16); global.crypto?.getRandomValues?.(bytes);
     return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').slice(0, 20) || (Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   }
-  function cacheKey(path) { return 'vastrram-supabase-cache:' + (auth.currentUser?.uid || 'public') + ':' + path; }
+  const CACHE_PREFIX = 'vastrram-supabase-cache-v344:';
+  // v343 cached query subsets under a collection-only key. Remove that obsolete
+  // local snapshot namespace so a previously filtered subset cannot be shown as
+  // a complete customer/order cache after this optimized release.
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('vastrram-supabase-cache:')) localStorage.removeItem(key);
+    }
+  } catch (_) { /* local cache cleanup is best effort */ }
+  function cacheKey(path) { return CACHE_PREFIX + (auth.currentUser?.uid || 'public') + ':' + path; }
   const memoryCache = new Map();
   function writeCache(path, rows) {
     memoryCache.set(cacheKey(path), rows);

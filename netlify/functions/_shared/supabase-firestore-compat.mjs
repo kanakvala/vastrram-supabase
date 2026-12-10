@@ -112,6 +112,28 @@ class DocRef {
   async update(data) { await commit(this.db.client, [{ type: 'update', path: this.path, data: serialize(data), merge: true }]); }
   async delete() { await commit(this.db.client, [{ type: 'delete', path: this.path }]); }
 }
+// Conservative server-side equality pushdown for the stable top-level fields
+// used by VastrRam. The existing JSONB GIN index supports these containment reads.
+const SERVER_JSON_EQUALITY_FIELDS = new Set([
+  'customerId', 'orderId', 'paymentId', 'advanceEntryId', 'transactionId',
+  'originalAllocationId', 'allocationId', 'status', 'paymentStatus',
+  'orderStatus', 'deliveryStatus', 'type', 'recordType'
+]);
+function applyServerSafeFilters(query, filters) {
+  let pushed = 0;
+  for (const filter of filters) {
+    if (filter.field === '__document_id__' && filter.op === '==' && typeof filter.value === 'string') {
+      query = query.eq('doc_id', filter.value);
+      pushed += 1;
+    } else if (filter.op === '==' && SERVER_JSON_EQUALITY_FIELDS.has(filter.field)
+      && typeof filter.value === 'string') {
+      query = query.contains('data', { [filter.field]: filter.value });
+      pushed += 1;
+    }
+  }
+  return { query, pushed };
+}
+
 class QueryRef {
   constructor(db, path, filters = [], orderings = [], max = null, cursor = null) {
     this.db = db; this.path = String(path).replace(/^\/+|\/+$/g, '');
@@ -124,16 +146,27 @@ class QueryRef {
   startAfter(...values) { return new QueryRef(this.db, this.path, this.filters, this.orderings, this.max, { values }); }
   async get() {
     const rows = [];
-    for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await this.db.client.from('vastrram_documents')
-        .select('path,collection_path,doc_id,data,version,updated_at')
-        .eq('collection_path', this.path)
-        .order('path', { ascending: true })
-        .range(offset, offset + 999);
+    const baseQuery = this.db.client.from('vastrram_documents')
+      .select('path,collection_path,doc_id,data,version,updated_at')
+      .eq('collection_path', this.path);
+    const optimized = applyServerSafeFilters(baseQuery, this.filters);
+    const canLimitOnServer = optimized.pushed === this.filters.length
+      && this.orderings.length === 0 && !this.cursor && this.max !== null;
+    const query = optimized.query.order('path', { ascending: true });
+    if (canLimitOnServer) {
+      const { data, error } = await query.limit(this.max);
       if (error) throw normalizeError(error);
-      const page = data || [];
-      rows.push(...page);
-      if (page.length < 1000) break;
+      rows.push(...(data || []));
+    } else {
+      // PostgREST defaults to 1,000 rows. Keep explicit paging, but page only
+      // the matching server-side subset instead of the entire collection.
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await query.range(offset, offset + 999);
+        if (error) throw normalizeError(error);
+        const page = data || [];
+        rows.push(...page);
+        if (page.length < 1000) break;
+      }
     }
     let docs = rows.map(row => new DocSnapshot(new DocRef(this.db, row.path), row));
     docs = docs.filter(doc => this.filters.every(item => matches({ id: doc.id, data: doc.data() }, item)));

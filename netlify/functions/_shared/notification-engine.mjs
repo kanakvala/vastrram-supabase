@@ -1521,3 +1521,43 @@ export async function runScheduledNotifications() {
     }).catch(error => console.warn('Could not release the VastrRam scheduled-worker lease; it will expire automatically.', error));
   }
 }
+
+
+// Retain cleared notification activity for 90 days, then prune only the
+// notification-history collection through a narrowly scoped server RPC.
+// Financial collections and audit records are deliberately untouched.
+export async function runClearedNotificationRetention() {
+  initializeSupabaseServices();
+  const now = Date.now();
+  const cutoffEpoch = Math.floor((now - 90 * 24 * 60 * 60 * 1000) / 1000);
+  const lockRef = notificationsRef.collection('runtimeLocks').doc('cleared-history-retention');
+  const token = crypto.randomUUID();
+  const acquired = await db.runTransaction(async transaction => {
+    const snapshot = await transaction.get(lockRef);
+    const lock = snapshot.exists ? snapshot.data() || {} : {};
+    if (timestampMillis(lock.lastRunAt) > now - 24 * 60 * 60 * 1000) return false;
+    if (timestampMillis(lock.lockUntil) > now) return false;
+    transaction.set(lockRef, { token, lockUntil: Timestamp.fromMillis(now + 15 * 60 * 1000), startedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return true;
+  });
+  if (!acquired) return { deleted: 0, skipped: 'retention-already-run-or-locked' };
+  try {
+    const { data, error } = await supabaseClient.rpc('vastrram_prune_cleared_notifications', { p_cutoff_epoch: cutoffEpoch, p_limit: 2000 });
+    if (error) throw new Error(error.message || 'Supabase notification retention RPC failed.');
+    const deleted = Number(data || 0);
+    await db.runTransaction(async transaction => {
+      const snapshot = await transaction.get(lockRef);
+      if (!snapshot.exists || snapshot.data()?.token !== token) return;
+      transaction.set(lockRef, { lastRunAt: FieldValue.serverTimestamp(), lockUntil: Timestamp.fromMillis(0), token: null }, { merge: true });
+    });
+    console.log(`VastrRam cleared-notification retention completed: deleted=${deleted}; retentionDays=90.`);
+    return { deleted, retentionDays: 90 };
+  } catch (error) {
+    await db.runTransaction(async transaction => {
+      const snapshot = await transaction.get(lockRef);
+      if (!snapshot.exists || snapshot.data()?.token !== token) return;
+      transaction.set(lockRef, { lockUntil: Timestamp.fromMillis(0), token: null }, { merge: true });
+    }).catch(() => {});
+    throw error;
+  }
+}
