@@ -16168,3 +16168,105 @@ body.public-delivery-mode #appView:not(.hidden):not([hidden]){
 .cp-add-transaction-field[hidden],
 .cp-add-transaction-field[aria-hidden="true"]{display:none!important}
 #modal.cp-add-payment-modal .cp-add-transaction-field:not([hidden]):not([aria-hidden="true"]){display:grid!important}
+
+
+/* v340: Order Details payment history uses the full content width rather than
+   a bordered card nested inside the Order Details card. */
+#modalContent .order-detail-card .v165-order-history-wrap{
+ width:100%!important;min-width:0!important;box-sizing:border-box!important;
+ margin:16px 0!important;padding:0!important;border:0!important;border-radius:0!important;
+ background:transparent!important;box-shadow:none!important;
+}
+#modalContent .order-detail-card .v165-order-history-title{
+ margin:16px 2px 9px!important;padding:0!important;
+}
+#modalContent .order-detail-card .v165-order-payment-history,
+#modalContent .order-detail-card .v165-history-list,
+#modalContent .order-detail-card .v165-history-row,
+#modalContent .order-detail-card .v215-unified-history-card{
+ width:100%!important;min-width:0!important;max-width:100%!important;
+ box-sizing:border-box!important;
+}
+/* Show the complete Applied / Updated audit timestamps. They may wrap onto a
+   second line on narrow screens instead of being clipped in a horizontal strip. */
+#modalContent .order-detail-card .v232-history-audit-summary{
+ display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ white-space:normal!important;overflow:visible!important;overflow-x:visible!important;overflow-y:visible!important;
+}
+#modalContent .order-detail-card .v232-history-audit-summary>.v246-history-audit-line{
+ display:inline!important;width:auto!important;min-width:0!important;max-width:100%!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+}
+#modalContent .order-detail-card .v215-original-receipt-card .v215-original-receipt-head>div>small{
+ display:block!important;max-width:100%!important;white-space:normal!important;
+ overflow:visible!important;overflow-wrap:anywhere!important;word-break:normal!important;
+}
+
+
+/* v341 — Order Details payment-history section refresh.
+   The section groups the payment cards without squeezing their content. */
+#modalContent .order-detail-card .v341-order-payment-history-section{
+ display:block!important;position:relative!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ margin:17px 0!important;padding:12px 7px 9px!important;box-sizing:border-box!important;
+ border:1px solid #d8e8e4!important;border-radius:17px!important;
+ background:linear-gradient(145deg,#f4fbf8 0%,#f7f9ff 100%)!important;
+ box-shadow:0 5px 15px rgba(38,91,88,.055)!important;overflow:visible!important;
+}
+#modalContent .order-detail-card .v341-order-payment-history-title{
+ display:flex!important;align-items:center!important;gap:9px!important;min-width:0!important;width:100%!important;
+ margin:0 2px 12px!important;padding:0!important;border:0!important;background:transparent!important;
+ color:#263a54!important;font-size:19px!important;font-weight:900!important;line-height:1.22!important;
+ letter-spacing:-.25px!important;text-transform:none!important;
+}
+#modalContent .order-detail-card .v341-order-payment-history-mark{
+ display:grid!important;place-items:center!important;flex:0 0 29px!important;width:29px!important;height:29px!important;
+ border:1px solid #d5e7e1!important;border-radius:9px!important;background:#e8f5ef!important;color:#137a61!important;
+}
+#modalContent .order-detail-card .v341-order-payment-history-mark svg{
+ display:block!important;width:17px!important;height:17px!important;fill:none!important;stroke:currentColor!important;
+ stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important;
+}
+#modalContent .order-detail-card .v341-order-payment-history-section .v165-order-payment-history,
+#modalContent .order-detail-card .v341-order-payment-history-section .v165-history-list{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important;
+ width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;padding:0!important;
+ box-sizing:border-box!important;overflow:visible!important;
+}
+#modalContent .order-detail-card .v341-order-payment-history-section .v215-unified-history-card,
+#modalContent .order-detail-card .v341-order-payment-history-section .v215-original-receipt-card,
+#modalContent .order-detail-card .v341-order-payment-history-section .v165-history-row{
+ display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ margin:0!important;box-sizing:border-box!important;
+}
+#modalContent .order-detail-card .v341-order-payment-history-section .v215-unified-history-card .v224-history-title-row>b{
+ font-size:15.5px!important;line-height:1.25!important;
+}
+/* Applied and Updated must wrap inside the card, not scroll out of sight. */
+#modalContent .order-detail-card .v341-order-payment-history-section .v232-history-audit-summary,
+#modalContent .order-detail-card .v341-order-payment-history-section .v170-history-summary-main .v232-history-audit-summary,
+#modalContent .order-detail-card .v341-order-payment-history-section .v215-original-receipt-card .v232-history-audit-summary,
+#modalContent .order-detail-card .v341-order-payment-history-section .v215-original-receipt-card .v232-original-receipt-audit-inline .v232-history-audit-summary,
+#modalContent .order-detail-card .v341-order-payment-history-section .v215-original-receipt-card .v234-original-receipt-audit-stacked .v232-history-audit-summary{
+ display:block!important;flex:none!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ margin-top:2px!important;padding:0!important;white-space:normal!important;overflow:visible!important;
+ overflow-x:visible!important;overflow-y:visible!important;overflow-wrap:anywhere!important;
+ scrollbar-width:none!important;-ms-overflow-style:none!important;
+ font-size:9.5px!important;line-height:1.35!important;
+}
+#modalContent .order-detail-card .v341-order-payment-history-section .v232-history-audit-summary>.v246-history-audit-line,
+#modalContent .order-detail-card .v341-order-payment-history-section .v215-original-receipt-card .v232-history-audit-summary>.v246-history-audit-line,
+#modalContent .order-detail-card .v341-order-payment-history-section .v215-original-receipt-card .v234-original-receipt-audit-stacked .v232-history-audit-summary>span{
+ display:inline!important;flex:none!important;width:auto!important;min-width:0!important;max-width:100%!important;
+ margin:0!important;padding:0!important;white-space:normal!important;overflow:visible!important;
+ overflow-wrap:anywhere!important;word-break:normal!important;
+}
+#modalContent .order-detail-card .v341-order-payment-history-section .v232-history-audit-summary b{
+ white-space:normal!important;overflow-wrap:anywhere!important;
+}
+@media(max-width:440px){
+ #modalContent .order-detail-card .v341-order-payment-history-section{padding:10px 6px 8px!important;border-radius:15px!important;}
+ #modalContent .order-detail-card .v341-order-payment-history-title{font-size:17.5px!important;gap:8px!important;margin-bottom:10px!important;}
+ #modalContent .order-detail-card .v341-order-payment-history-mark{flex-basis:27px!important;width:27px!important;height:27px!important;}
+ #modalContent .order-detail-card .v341-order-payment-history-section .v215-unified-history-card .v224-history-title-row>b{font-size:14.5px!important;}
+ #modalContent .order-detail-card .v341-order-payment-history-section .v232-history-audit-summary{font-size:9px!important;line-height:1.35!important;}
+}

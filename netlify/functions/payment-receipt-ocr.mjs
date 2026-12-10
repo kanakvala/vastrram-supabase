@@ -1,11 +1,8 @@
-import { FieldValue } from "./_shared/supabase-firestore-compat.mjs";
-import { getAdminDb, verifyAdminIdToken } from "./_shared/notification-engine.mjs";
+import { verifyAdminIdToken } from "./_shared/notification-engine.mjs";
 import { normalizeGeminiPaymentExtraction } from "./_shared/gemini-payment-extraction.mjs";
 
 const MAX_IMAGE_BYTES = 2_800_000;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const DEFAULT_MONTHLY_LIMIT = 850;
-const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -59,54 +56,6 @@ function httpError(message, statusCode = 400, code = "PAYMENT_AI_ERROR") {
   return error;
 }
 
-function utcMonthKey() {
-  return new Date().toISOString().slice(0, 7);
-}
-
-function monthlyLimit() {
-  const configured = Number(process.env.VASTRRAM_PAYMENT_OCR_MONTHLY_LIMIT || DEFAULT_MONTHLY_LIMIT);
-  if (!Number.isInteger(configured) || configured < 1 || configured > 950) return DEFAULT_MONTHLY_LIMIT;
-  return configured;
-}
-
-async function reserveMonthlyAiUnit() {
-  const db = getAdminDb();
-  const month = utcMonthKey();
-  const limit = monthlyLimit();
-  const ref = db.collection("settings").doc(`paymentAiUsage-${month}`);
-  const used = await db.runTransaction(async transaction => {
-    const snapshot = await transaction.get(ref);
-    const current = Number(snapshot.data()?.used || 0);
-    if (current >= limit) {
-      throw httpError(`The VastrRam Gemini AI limit for ${month} has been reached (${limit} images). Enter this payment manually; no AI request was sent.`, 429, "AI_MONTHLY_LIMIT");
-    }
-    const next = current + 1;
-    transaction.set(ref, {
-      month,
-      used: next,
-      limit,
-      service: `gemini-developer-api-${process.env.GEMINI_MODEL || DEFAULT_MODEL}`,
-      updatedAt: FieldValue.serverTimestamp()
-    }, { merge: true });
-    return next;
-  });
-  return { ref, month, limit, used };
-}
-
-async function releaseMonthlyAiUnit(reservation) {
-  if (!reservation?.ref) return;
-  const db = getAdminDb();
-  await db.runTransaction(async transaction => {
-    const snapshot = await transaction.get(reservation.ref);
-    if (!snapshot.exists) return;
-    const current = Math.max(0, Number(snapshot.data()?.used || 0));
-    transaction.set(reservation.ref, {
-      used: Math.max(0, current - 1),
-      updatedAt: FieldValue.serverTimestamp()
-    }, { merge: true });
-  });
-}
-
 function extractCandidateText(payload) {
   const parts = payload?.candidates?.[0]?.content?.parts || [];
   return parts.map(part => typeof part?.text === "string" ? part.text : "").join("\n").trim();
@@ -126,8 +75,6 @@ export default async function paymentReceiptOcr(request) {
   const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   if (!idToken) return json({ ok: false, code: "ADMIN_AUTH_REQUIRED", error: "Admin sign-in is required for secure payment image reading." }, 401);
 
-  let reservation = null;
-  let geminiProcessed = false;
   try {
     await verifyAdminIdToken(idToken);
 
@@ -149,10 +96,7 @@ export default async function paymentReceiptOcr(request) {
     const imageBytes = Buffer.from(base64, "base64");
     if (!imageBytes.length || imageBytes.length > MAX_IMAGE_BYTES) throw httpError("The compressed screenshot is too large. Please choose a smaller screenshot.", 413, "IMAGE_TOO_LARGE");
 
-    reservation = await reserveMonthlyAiUnit();
-    const model = String(process.env.GEMINI_MODEL || DEFAULT_MODEL).trim();
-    if (!/^[a-zA-Z0-9.-]{3,80}$/.test(model)) throw httpError("The configured Gemini model name is invalid.", 500, "INVALID_MODEL");
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
     const geminiRequestBody = JSON.stringify({
       systemInstruction: { parts: [{ text: PAYMENT_PROMPT }] },
       contents: [{
@@ -169,7 +113,6 @@ export default async function paymentReceiptOcr(request) {
         responseSchema: GEMINI_SCHEMA
       }
     });
-    const geminiStartedAt = Date.now();
     let geminiResponse = null;
     // A fast retry handles Google's transient overload response without making
     // a slow receipt wait through multiple long model calls. Never retry quota,
@@ -190,26 +133,22 @@ export default async function paymentReceiptOcr(request) {
       }
       break;
     }
-    const geminiProviderMs = Date.now() - geminiStartedAt;
     const geminiPayload = await geminiResponse.json().catch(() => ({}));
     if (!geminiResponse.ok) {
       const apiMessage = String(geminiPayload?.error?.message || `Gemini API returned HTTP ${geminiResponse.status}.`).slice(0, 300);
       let status = 502, code = "GEMINI_REQUEST_FAILED", message = `Gemini could not read this screenshot. ${apiMessage}`;
       if (geminiResponse.status === 429) {
         status = 429; code = "GEMINI_QUOTA_EXCEEDED";
-        message = `The Gemini free-tier request limit has been reached or is temporarily busy. Please wait for the quota to reset or enter the payment manually. ${apiMessage}`;
+        message = `The Gemini API quota has been reached or the service is temporarily busy. Please try again later or enter the payment manually. ${apiMessage}`;
       } else if (geminiResponse.status === 401 || geminiResponse.status === 403) {
         status = 502; code = "GEMINI_ACCESS_DENIED";
-        message = `Google Gemini denied this request. Check that GEMINI_API_KEY belongs to the AI Studio project with free-tier access and that this model is enabled for that project. ${apiMessage}`;
+        message = `Google Gemini denied this request. Check that GEMINI_API_KEY is valid and that the Gemini API is enabled for its Google project. ${apiMessage}`;
       } else if (geminiResponse.status === 400) {
         status = 422; code = "GEMINI_INVALID_REQUEST";
       }
       throw httpError(message, status, code);
     }
 
-    // A successful HTTP 200 consumes a provider request even if the model's
-    // response is empty or malformed, so keep this monthly counter reserved.
-    geminiProcessed = true;
     const responseText = extractCandidateText(geminiPayload);
     if (!responseText) {
       const finishReason = String(geminiPayload?.candidates?.[0]?.finishReason || "unknown");
@@ -224,19 +163,9 @@ export default async function paymentReceiptOcr(request) {
     return json({
       ok: true,
       provider: "google-gemini-vision",
-      model,
-      extraction,
-      usage: {
-        month: reservation.month,
-        used: reservation.used,
-        limit: reservation.limit,
-        promptTokens: Number(geminiPayload?.usageMetadata?.promptTokenCount || 0),
-        responseTokens: Number(geminiPayload?.usageMetadata?.candidatesTokenCount || 0),
-        providerMs: geminiProviderMs
-      }
+      extraction
     });
   } catch (error) {
-    if (reservation && !geminiProcessed) await releaseMonthlyAiUnit(reservation).catch(() => {});
     const message = String(error?.message || "Secure payment image reading failed.");
     const status = Number(error?.statusCode) || (/token|sign in|admin account|id token|expired/i.test(message) ? 401 : 500);
     console.error("Gemini payment image extraction failed:", String(error?.code || "ERROR"), message.slice(0, 260));

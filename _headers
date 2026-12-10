@@ -15,7 +15,7 @@
 /offline.html
   Cache-Control: public, max-age=0, must-revalidate
 
-/assets/vastrram-app.v338.js
+/assets/vastrram-app.v339.js
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/vastrram-styles.v338.css

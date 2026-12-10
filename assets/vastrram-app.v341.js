@@ -3896,30 +3896,31 @@ function vastrramBuildHistoryIdentifierTags(orderIds=[],paymentIds=[],entryId=''
  return tags.length?`<span class="v220-history-id-tags">${tags.join('')}</span>`:'';
 }
 function vastrramHistoryDetailFieldRank(label){
- const value=String(label||'').replace(/&amp;/gi,'&').replace(/\s+/g,' ').trim().toLowerCase();
- if(/^(payment id|source payment id|original receipt|receipt id)$/.test(value))return 10;
+ const value=String(label||'').replace(/&amp;/gi,'&').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim().toLowerCase();
+ // Keep the same semantic order in every receipt, allocation, advance and audit card.
+ if(/^(payment id|source payment id|original receipt|receipt id|advance ledger id)$/.test(value))return 10;
  if(/(payment|receipt|transaction).*date|date.*time/.test(value))return 20;
  if(/payment mode/.test(value))return 30;
- if(/transaction id/.test(value))return 40;
+ if(/transaction id|utr/.test(value))return 40;
  if(/payment status|^status$/.test(value))return 50;
- if(/order amount|total receipt/.test(value))return 60;
+ if(/order amount|order value/.test(value))return 60;
  if(/payment paid/.test(value))return 70;
- if(/payment remaining/.test(value))return 80;
- if(/amount received|receipt amount|voided amount/.test(value))return 90;
+ if(/payment remaining|total payment remaining/.test(value))return 80;
+ if(/total receipt|original receipt amount|amount received|receipt amount|new receipt amount|voided amount/.test(value))return 90;
  if(/amount applied/.test(value))return 100;
- if(/allocated to/.test(value))return 110;
+ if(/allocated to|allocation amount/.test(value))return 110;
  if(/total active bill allocation/.test(value))return 120;
- if(/advance credited/.test(value))return 130;
- if(/moved to advance/.test(value))return 140;
- if(/returned to advance/.test(value))return 150;
- if(/balance after/.test(value))return 160;
- if(/^order$/.test(value))return 170;
+ if(/advance credited|customer advance/.test(value))return 130;
+ if(/moved to advance|excess added to available advance/.test(value))return 140;
+ if(/returned to advance|unused advance reduced/.test(value))return 150;
+ if(/balance after|available advance/.test(value))return 160;
+ if(/^order(s)?$|orders paid by this receipt/.test(value))return 170;
  if(/transaction type/.test(value))return 180;
- if(/^notes?$/.test(value))return 190;
- if(/^applied$/.test(value))return 200;
- if(/^updated$/.test(value))return 210;
- if(/advance ledger/.test(value))return 220;
- if(/entry type/.test(value))return 230;
+ if(/entry type/.test(value))return 190;
+ if(/^notes?$/.test(value))return 200;
+ if(/^applied(?: at| on)?$/.test(value))return 210;
+ if(/^updated(?: at| on)?$/.test(value))return 220;
+ if(/advance ledger/.test(value))return 230;
  return 1000;
 }
 function vastrramSortHistoryDetailGrid(grid){
@@ -6945,7 +6946,7 @@ async function cpAddCallGeminiPaymentApi(prepared){
  const result=await response.json().catch(()=>({}));
  if(!response.ok||!result.ok){
   if(result.code==='GEMINI_NOT_CONFIGURED')throw new Error(result.error||'Gemini payment reading is not configured.');
-  if(response.status===429)throw new Error(result.error||'Gemini free-tier or monthly AI limit reached. You can enter the payment manually.');
+  if(response.status===429)throw new Error(result.error||'Gemini API quota reached or temporarily busy. You can enter the payment manually.');
   throw new Error(result.error||`Gemini payment reader failed (${response.status}). No AI values were used to fill the payment.`);
  }
  if(!result.extraction||typeof result.extraction!=='object')throw new Error('Gemini did not return the required structured payment fields. No payment was filled.');
@@ -6985,7 +6986,7 @@ async function cpAddReadReceiptImage(file){
   amountAmbiguous:!!extraction.amount_uncertain,
   transactionAmbiguous:false,
   ocrConflicts:[],
-  ocrEngine:`Google Gemini Vision (${ai.model||'Flash-Lite'})`,
+  ocrEngine:'Google Gemini Vision',
   paymentStatus:String(extraction.payment_status||'unknown'),
   amountEvidence:String(extraction.amount_evidence||''),
   transactionEvidence:String(extraction.upi_transaction_id_evidence||''),
@@ -7002,8 +7003,7 @@ async function cpAddReadReceiptImage(file){
   extraction.payment_date_evidence?`Date evidence: ${extraction.payment_date_evidence}`:'',
   extraction.payment_time_evidence?`Time evidence: ${extraction.payment_time_evidence}`:''
  ].filter(Boolean).join('\n');
- parsed.ocrQuality={provider:'gemini-vision',model:ai.model||'gemini-3.5-flash-lite',usage:ai.usage||null};
- return {prepared,text,fullText:text,receiptProvider:cpAddDetectReceiptProvider(text+' '+String(extraction.payment_status||'')),parsed,geminiUsage:ai.usage||null,extraction,conflicts:[],conflictSummary:''};
+ return {prepared,text,fullText:text,receiptProvider:cpAddDetectReceiptProvider(text+' '+String(extraction.payment_status||'')),parsed,extraction,conflicts:[],conflictSummary:''};
 }
 function cpAddHasUsableReceiptData(parsed){
  const amount=Number(parsed?.amount||0);
@@ -8210,7 +8210,10 @@ window.openOrderDetails=(id,keepCurrentModal=false)=>{
     </form>
    </div>
   </div>`:''}
-  <div class="v165-order-history-wrap"><div class="v165-order-history-title">Payment history and allocations</div><div id="orderDetailPaymentHistory" class="v165-order-payment-history"><div class="v165-history-loading">Loading payment history…</div></div></div>
+  <section class="v341-order-payment-history-section" aria-label="Payment history and allocations">
+   <div class="v165-order-history-title v341-order-payment-history-title"><span class="v341-order-payment-history-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4.75h14v14.5H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span>Payment history and allocations</span></div>
+   <div id="orderDetailPaymentHistory" class="v165-order-payment-history"><div class="v165-history-loading">Loading payment history…</div></div>
+  </section>
 
   <div class="detail-section-title order-detail-delivery-title">Delivery status</div>
   ${deliveryDetailControlsMarkup(o,'orderDetailDelivery')}
