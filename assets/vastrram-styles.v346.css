@@ -16372,3 +16372,55 @@ body.public-delivery-mode #appView:not(.hidden):not([hidden]){
  #dashboard .dashboard-summary-tile.summary-orders-modern .summary-orders-ring:before{inset:6px!important}
  #dashboard .dashboard-summary-tile.summary-orders-modern .summary-orders-ring span{font-size:11px!important}
 }
+
+
+/* v346 — Desktop dashboard geometry harmonization.
+   Presentation-only: no data, filtering, financial or action logic changes. */
+@media (min-width:701px){
+ #dashboard .dashboard-analytics-grid{
+  align-items:stretch!important;
+  grid-auto-rows:minmax(440px,1fr)!important;
+ }
+ #dashboard .dashboard-analytics-grid>.dashboard-panel{
+  height:100%!important;min-height:440px!important;box-sizing:border-box!important;
+ }
+ #dashboard .dashboard-sales-panel{
+  display:flex!important;flex-direction:column!important;min-width:0!important;
+ }
+ #dashboard .dashboard-sales-panel .dashboard-sales-chart{
+  flex:1 1 auto!important;height:315px!important;min-height:315px!important;
+ }
+ #dashboard .dashboard-month-panel{
+  height:100%!important;min-height:440px!important;
+  display:flex!important;flex-direction:column!important;gap:12px!important;
+ }
+ #dashboard .dashboard-month-panel>.dashboard-panel-heading{flex:0 0 auto!important}
+ #dashboard .dashboard-month-panel>.dashboard-summary-tile{
+  flex:1 1 0!important;min-height:0!important;height:auto!important;
+ }
+ #dashboard .dashboard-month-panel>.dashboard-summary-tile+.dashboard-summary-tile{margin-top:0!important}
+
+ /* Two equal-width cards inside each follow-up section. */
+ #dashboard #dashboardPending,
+ #dashboard #dashboardOverduePayments{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:stretch!important;gap:13px!important;
+ }
+ #dashboard #dashboardPending>.muted,
+ #dashboard #dashboardOverduePayments>.muted{grid-column:1/-1!important}
+
+ /* Ready-to-ship remains a full-width section, with exactly two cards per row. */
+ #dashboard .dashboard-shipping-queue{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:stretch!important;gap:13px!important;
+ }
+}
+
+/* At medium desktop widths, stack the two follow-up boards so each board
+   has enough horizontal room for its two-column card grid. */
+@media (min-width:701px) and (max-width:1199px){
+ #dashboard .dashboard-followup-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+@media (min-width:1200px){
+ #dashboard .dashboard-followup-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
