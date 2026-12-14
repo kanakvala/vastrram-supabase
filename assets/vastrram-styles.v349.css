@@ -17275,3 +17275,241 @@ body.public-delivery-mode #appView:not(.hidden):not([hidden]){
   #dashboard .dash-card-actions{gap:4px!important;}
   #dashboard .dash-card-actions button{font-size:7.5px!important;}
 }
+
+
+/* v349 — remove unused dashboard gaps and unify the three order-card layouts.
+   Presentation-only: does not alter order eligibility, money, status or action handlers. */
+
+/* Monthly summary returns to compact v345-style card sizing. The chart panel
+   grows to the content-defined height of the summary panel on desktop. */
+@media (min-width:901px){
+  #dashboard .dashboard-analytics-grid{
+    align-items:stretch!important;
+    grid-auto-rows:auto!important;
+  }
+  #dashboard .dashboard-month-panel{
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:flex-start!important;
+    align-self:stretch!important;
+    height:auto!important;
+    min-height:0!important;
+    gap:0!important;
+    padding:12px 14px!important;
+    box-sizing:border-box!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-panel-heading{
+    flex:0 0 auto!important;
+    margin:0 0 9px!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-summary-tile{
+    flex:0 0 auto!important;
+    box-sizing:border-box!important;
+    margin-left:0!important;
+    margin-right:0!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-summary-tile.summary-orders-modern{
+    height:132px!important;
+    min-height:132px!important;
+    max-height:132px!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-summary-tile.summary-sales{
+    height:102px!important;
+    min-height:102px!important;
+    max-height:102px!important;
+    margin-top:8px!important;
+    padding:9px 10px!important;
+    gap:9px!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-summary-tile.summary-sales .dashboard-summary-icon{
+    width:48px!important;height:48px!important;flex:0 0 48px!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-summary-tile.summary-sales .dashboard-summary-copy{
+    min-width:0!important;gap:3px!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-summary-tile.summary-sales .dashboard-summary-copy small{
+    font-size:11px!important;line-height:1.15!important;white-space:nowrap!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-summary-tile.summary-sales .dashboard-summary-sales-row>b{
+    font-size:23px!important;line-height:1!important;
+  }
+  #dashboard .dashboard-month-panel>.dashboard-summary-tile.summary-sales .dashboard-summary-copy>span{
+    font-size:9px!important;line-height:1.15!important;white-space:nowrap!important;
+  }
+  #dashboard .dashboard-sales-panel{
+    display:flex!important;
+    flex-direction:column!important;
+    align-self:stretch!important;
+    height:auto!important;
+    min-height:0!important;
+    box-sizing:border-box!important;
+  }
+  #dashboard .dashboard-sales-panel>.dashboard-panel-heading{flex:0 0 auto!important;}
+  #dashboard .dashboard-sales-panel .dashboard-sales-chart{
+    flex:1 1 auto!important;
+    height:auto!important;
+    min-height:235px!important;
+    margin:0!important;
+    align-self:stretch!important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-axis,
+  #dashboard .dashboard-sales-panel .dashboard-chart-plot{
+    height:calc(100% - 40px)!important;
+    min-height:0!important;
+    margin-top:0!important;
+    align-self:end!important;
+  }
+}
+
+/* Every card uses the same compact five-row skeleton. The former 22px tracking
+   placeholder is removed; tracking data now sits inside the product-information row. */
+#dashboard .dash-order-card,
+#dashboard .dashboard-shipping-queue .shipping-pipeline-card{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:36px 50px 48px 34px 34px!important;
+  align-content:stretch!important;
+  align-items:stretch!important;
+  gap:7px!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:256px!important;
+  height:256px!important;
+  max-height:256px!important;
+  margin:0!important;
+  padding:12px!important;
+  box-sizing:border-box!important;
+  overflow:hidden!important;
+  border:1px solid rgba(208,218,232,.85)!important;
+  border-radius:16px!important;
+  box-shadow:0 5px 14px rgba(30,54,88,.055)!important;
+}
+#dashboard .dash-card-top{
+  grid-row:1!important;
+  display:flex!important;align-items:center!important;gap:8px!important;
+  width:100%!important;height:36px!important;min-height:36px!important;
+  min-width:0!important;margin:0!important;padding:0!important;
+}
+#dashboard .dash-card-icon,
+#dashboard .shipping-card-icon{
+  display:grid!important;place-items:center!important;
+  flex:0 0 36px!important;width:36px!important;height:36px!important;
+  min-width:36px!important;min-height:36px!important;
+  max-width:36px!important;max-height:36px!important;
+  box-sizing:border-box!important;border-radius:11px!important;font-size:17px!important;
+}
+#dashboard .dash-card-icon svg,
+#dashboard .shipping-card-icon svg{display:block!important;width:21px!important;height:21px!important;}
+#dashboard .dash-card-heading{
+  display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
+  justify-content:center!important;gap:2px!important;min-width:0!important;max-width:100%!important;margin:0!important;
+}
+#dashboard .dash-card-heading b{
+  display:block!important;width:100%!important;min-width:0!important;
+  overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font-size:13px!important;line-height:1.2!important;
+}
+#dashboard .dash-card-heading span{
+  display:block!important;min-width:0!important;overflow:hidden!important;
+  text-overflow:ellipsis!important;white-space:nowrap!important;font-size:9px!important;line-height:1.2!important;
+}
+#dashboard .dash-age-badge{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  flex:0 0 auto!important;max-width:42%!important;min-height:22px!important;max-height:22px!important;
+  padding:4px 7px!important;box-sizing:border-box!important;
+  font-size:8px!important;line-height:1.1!important;white-space:nowrap!important;text-align:center!important;
+}
+#dashboard .dash-card-details{
+  grid-row:2!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:stretch!important;gap:7px!important;width:100%!important;
+  height:50px!important;min-height:50px!important;margin:0!important;padding:0!important;
+}
+#dashboard .dash-detail-cell,
+#dashboard .dashboard-shipping-queue .dash-detail-cell{
+  display:flex!important;flex-direction:column!important;justify-content:center!important;gap:4px!important;
+  width:100%!important;height:50px!important;min-width:0!important;min-height:50px!important;
+  margin:0!important;padding:6px 8px!important;box-sizing:border-box!important;overflow:hidden!important;
+  border:1px solid #e7eaf1!important;border-radius:9px!important;background:rgba(255,255,255,.88)!important;
+}
+#dashboard .dash-detail-cell small{
+  display:block!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font-size:8px!important;line-height:1.1!important;color:#6d7890!important;
+}
+#dashboard .dash-detail-cell b{
+  display:block!important;min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font-size:10px!important;line-height:1.2!important;color:#293650!important;
+}
+#dashboard .dash-product-info{
+  grid-row:3!important;display:flex!important;flex-direction:column!important;justify-content:center!important;
+  gap:2px!important;width:100%!important;height:48px!important;min-height:48px!important;max-height:48px!important;
+  margin:0!important;padding:5px 8px!important;box-sizing:border-box!important;overflow:hidden!important;
+  border:1px solid #e7eaf1!important;border-radius:9px!important;background:rgba(255,255,255,.88)!important;
+}
+#dashboard .dash-product-info small{
+  display:block!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font-size:7.5px!important;line-height:1.1!important;color:#6d7890!important;
+}
+#dashboard .dash-product-info>b{
+  display:block!important;min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font-size:9px!important;line-height:1.2!important;color:#293650!important;
+}
+/* Shipping partner/tracking values remain visible, but no longer consume a separate empty grid row. */
+#dashboard .dash-product-info .shipping-pipeline-tracking{
+  display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:7px!important;
+  grid-row:auto!important;width:100%!important;height:10px!important;min-height:10px!important;max-height:10px!important;
+  margin:0!important;padding:0!important;overflow:hidden!important;background:transparent!important;border:0!important;
+}
+#dashboard .dash-product-info .shipping-pipeline-tracking span{
+  display:block!important;flex:0 1 auto!important;min-width:0!important;max-width:50%!important;
+  padding:0!important;margin:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font-size:7px!important;line-height:1.1!important;color:#607397!important;background:transparent!important;border:0!important;
+}
+#dashboard .dash-balance-row{
+  grid-row:4!important;display:flex!important;align-items:center!important;justify-content:space-between!important;
+  gap:6px!important;width:100%!important;height:34px!important;min-height:34px!important;max-height:34px!important;
+  margin:0!important;padding:5px 7px!important;box-sizing:border-box!important;overflow:hidden!important;
+  border:1px solid #e7eaf1!important;border-radius:9px!important;background:rgba(255,255,255,.9)!important;font-size:8px!important;
+}
+#dashboard .dash-balance-row span{
+  display:flex!important;align-items:center!important;flex:1 1 auto!important;min-width:0!important;
+  overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;font-size:8px!important;
+}
+#dashboard .dash-balance-row strong{flex:0 0 auto!important;font-size:12px!important;line-height:1!important;white-space:nowrap!important;}
+#dashboard .dash-card-actions{
+  grid-row:5!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-template-rows:34px!important;align-content:stretch!important;align-items:stretch!important;
+  gap:6px!important;width:100%!important;height:34px!important;min-height:34px!important;max-height:34px!important;
+  margin:0!important;padding:0!important;box-sizing:border-box!important;
+}
+#dashboard .dash-card-actions button{
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  grid-column:auto!important;width:100%!important;min-width:0!important;height:34px!important;min-height:34px!important;max-height:34px!important;
+  margin:0!important;padding:4px 5px!important;box-sizing:border-box!important;overflow:hidden!important;
+  border-radius:8px!important;font-size:8px!important;line-height:1.1!important;font-weight:800!important;
+  text-align:center!important;white-space:nowrap!important;text-overflow:ellipsis!important;
+}
+#dashboard .pending-card .dash-card-actions{grid-template-columns:minmax(0,1fr)!important;}
+#dashboard .pending-card .dash-card-actions button{grid-column:1/-1!important;}
+#dashboard .overdue-card .dash-card-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+#dashboard .shipping-pipeline-card .dash-card-actions{grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-template-rows:34px!important;}
+#dashboard .shipping-pipeline-card .dash-card-actions button:nth-child(3){grid-column:auto!important;}
+
+/* Keep the compact five-row layout at every viewport, with readable narrower controls. */
+@media (max-width:700px){
+  #dashboard .dash-order-card,
+  #dashboard .dashboard-shipping-queue .shipping-pipeline-card{
+    grid-template-rows:36px 50px 48px 34px 34px!important;
+    height:256px!important;min-height:256px!important;max-height:256px!important;
+    padding:11px!important;gap:7px!important;
+  }
+  #dashboard .dash-card-actions{gap:5px!important;}
+  #dashboard .dash-card-actions button{font-size:8px!important;padding-left:3px!important;padding-right:3px!important;}
+}
+@media (max-width:380px){
+  #dashboard .dash-order-card,
+  #dashboard .dashboard-shipping-queue .shipping-pipeline-card{
+    height:256px!important;min-height:256px!important;max-height:256px!important;padding:10px!important;
+  }
+  #dashboard .dash-card-actions{gap:4px!important;}
+  #dashboard .dash-card-actions button{font-size:7.5px!important;}
+}
