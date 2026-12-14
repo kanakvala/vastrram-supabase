@@ -622,13 +622,14 @@ function renderNotificationCenterTab(tab){
    }
    if(target){
     if(target.__vastrramNotificationFocusTimer){clearTimeout(target.__vastrramNotificationFocusTimer);target.__vastrramNotificationFocusTimer=null;}
-    // Deliberately avoid the legacy .notification-order-highlight class: it
-    // activates older neon/outline effects. The v275-visible class is the
-    // single-border Dashboard pulse, and this code never styles modal content.
-    target.classList.remove('notification-order-highlight');
+    // Use only the live Dashboard highlight class. Remove and re-add it so a
+    // repeated click on the same notification restarts the focus pulse.
+    target.classList.remove('notification-order-highlight','notification-order-highlight-visible');
+    target.removeAttribute('data-notification-focus-active');
+    target.querySelectorAll('.notification-order-focus-overlay').forEach(node=>node.remove());
+    void target.offsetWidth;
     target.classList.add('notification-order-highlight-visible');
     target.setAttribute('data-notification-focus-active','true');
-    target.querySelectorAll('.notification-order-focus-overlay').forEach(node=>node.remove());
     void target.offsetWidth;
     const highlightMs=Math.max(1000,normalizeNotificationHighlightDuration(notificationHighlightDurationSeconds)*1000);
     target.__vastrramNotificationFocusTimer=setTimeout(()=>{

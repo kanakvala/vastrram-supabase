@@ -1,6 +1,12 @@
-# VastrRam CRM — Supabase (v351 dashboard chart spacing fix)
+# VastrRam CRM — Supabase (v352 notification focus and desktop chart spacing fix)
 
 This repository contains the source files for the Supabase-backed VastrRam CRM. The `dist/` directory is generated during the Netlify build and is intentionally not included.
+
+## v352 dashboard updates
+
+- Restored a visible in/out notification glow on the matching live order card in Upcoming, Completed-overdue, and Ready to Ship / Shipped sections.
+- Reduced excess left and bottom whitespace inside the desktop six-month sales chart without changing the overall dashboard section height.
+- Repeated notification clicks restart the focus animation.
 
 ## Build and deploy
 
