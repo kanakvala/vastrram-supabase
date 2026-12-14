@@ -1,4 +1,4 @@
-# Dependencies and generated deployment output
+# Generated deployment output and local dependencies
 node_modules/
 dist/
 .netlify/
@@ -12,7 +12,7 @@ dist/
 service-account*.json
 firebase-adminsdk*.json
 
-# Local operating-system and editor files
+# Local OS/editor files
 .DS_Store
 Thumbs.db
 .vscode/

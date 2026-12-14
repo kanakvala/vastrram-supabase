@@ -1,0 +1,27 @@
+# VastrRam CRM — Supabase (v350 dashboard layout fix)
+
+This repository contains the source files for the Supabase-backed VastrRam CRM. The `dist/` directory is generated during the Netlify build and is intentionally not included.
+
+## Build and deploy
+
+- Required Node.js version: 22 (configured in `netlify.toml`).
+- Install dependencies with `npm install`.
+- Build locally with `npm run build`.
+- Connect this GitHub repository to Netlify. Netlify reads `netlify.toml`, builds the site, publishes `dist/`, and deploys the functions in `netlify/functions/`.
+
+## Configuration and secrets
+
+- The browser-safe Supabase URL and publishable key are configured in `assets/vastrram-supabase-config.js`. A publishable/anon key is intended for browser use and must be protected by correctly configured Row Level Security. Never put a Supabase secret/service-role key in this file.
+- Configure private function secrets in Netlify environment variables, using `.env.supabase.example` as the variable reference. Do not commit real `.env` files or private keys.
+- `GEMINI_API_KEY` is needed only for AI payment screenshot OCR. Telegram variables are needed for Telegram integrations.
+
+## Database prerequisite
+
+The SQL files in `supabase/migrations/` are follow-on migrations for the existing VastrRam Phase 1 Supabase schema. They are not a clean-database bootstrap. The existing Phase 1 `vastrram_documents` table, private helper functions/configuration, and RLS setup must already exist before applying these migrations. The ZIP does not contain that original Phase 1 schema. Do not run the follow-on migrations against an empty or unrelated database.
+
+## Repository contents
+
+- `assets/`, `index.html`, `offline.html`, `manifest.webmanifest`, `service-worker.js`, `_headers`: browser application and static assets.
+- `netlify/functions/`: server-side endpoints and shared modules.
+- `scripts/`, `package.json`, `netlify.toml`: build and deployment configuration.
+- `supabase/`: supplied database migration and maintenance SQL.
