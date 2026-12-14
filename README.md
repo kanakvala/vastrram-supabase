@@ -1,4 +1,4 @@
-# VastrRam CRM — Supabase (v350 dashboard layout fix)
+# VastrRam CRM — Supabase (v351 dashboard chart spacing fix)
 
 This repository contains the source files for the Supabase-backed VastrRam CRM. The `dist/` directory is generated during the Netlify build and is intentionally not included.
 

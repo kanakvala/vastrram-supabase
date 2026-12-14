@@ -17823,3 +17823,113 @@ body.public-delivery-mode #appView:not(.hidden):not([hidden]){
   font-size:12px!important;
   line-height:1!important;
 }
+
+
+/* v351 — balanced sales-chart panel sizing.
+   Remove the oversized empty gutter under the six-month chart in both the
+   side-by-side analytics layout and the stacked phone/tablet layout. The
+   plotting area keeps dedicated space for the top value pill and month labels. */
+#dashboard .dashboard-sales-panel {
+  padding-bottom: 14px !important;
+  box-sizing: border-box !important;
+  min-height: 0 !important;
+}
+#dashboard .dashboard-sales-panel .dashboard-sales-chart {
+  flex: 0 0 auto !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+#dashboard .dashboard-sales-panel .dashboard-chart-axis,
+#dashboard .dashboard-sales-panel .dashboard-chart-plot {
+  height: calc(100% - 55px) !important;
+  min-height: 0 !important;
+  margin-top: 30px !important;
+  align-self: start !important;
+}
+#dashboard .dashboard-sales-panel .dashboard-chart-months {
+  bottom: -17px !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
+}
+
+/* Wide desktop: keep the chart visually balanced against the two summary tiles. */
+@media (min-width: 901px) {
+  #dashboard .dashboard-sales-panel .dashboard-sales-chart {
+    height: 228px !important;
+    min-height: 228px !important;
+    padding: 7px 5px 8px !important;
+  }
+}
+
+/* Compact desktop/tablet: stacked panels, with a shorter chart footprint. */
+@media (min-width: 701px) and (max-width: 900px) {
+  #dashboard .dashboard-sales-panel .dashboard-sales-chart {
+    height: 218px !important;
+    min-height: 218px !important;
+    padding: 8px 4px 8px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-axis,
+  #dashboard .dashboard-sales-panel .dashboard-chart-plot {
+    height: calc(100% - 55px) !important;
+    margin-top: 32px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-months {
+    bottom: -17px !important;
+  }
+}
+
+/* Phones: reduce the chart from the previous 266px fixed height while retaining
+   a readable plot, all six month labels, and a clean 14px panel-bottom gutter. */
+@media (max-width: 700px) {
+  #dashboard .dashboard-sales-panel {
+    padding-bottom: 14px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-sales-chart {
+    height: 216px !important;
+    min-height: 216px !important;
+    padding: 8px 4px 8px !important;
+    grid-template-columns: 49px minmax(0, 1fr) !important;
+    gap: 5px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-axis,
+  #dashboard .dashboard-sales-panel .dashboard-chart-plot {
+    height: calc(100% - 55px) !important;
+    margin-top: 32px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-months {
+    bottom: -17px !important;
+    gap: 2px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-months span {
+    font-size: 8.5px !important;
+    letter-spacing: 0 !important;
+  }
+}
+
+/* Narrow phones: maintain comfortable labels without restoring excess panel height. */
+@media (max-width: 380px) {
+  #dashboard .dashboard-sales-panel .dashboard-sales-chart {
+    height: 206px !important;
+    min-height: 206px !important;
+    padding: 7px 3px 6px !important;
+    grid-template-columns: 46px minmax(0, 1fr) !important;
+    gap: 4px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-axis,
+  #dashboard .dashboard-sales-panel .dashboard-chart-plot {
+    height: calc(100% - 52px) !important;
+    margin-top: 30px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-months {
+    bottom: -15px !important;
+    gap: 1px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-months span,
+  #dashboard .dashboard-sales-panel .dashboard-chart-axis {
+    font-size: 7.8px !important;
+  }
+  #dashboard .dashboard-sales-panel .dashboard-chart-value {
+    font-size: 7.5px !important;
+    padding: 2px 4px !important;
+  }
+}
