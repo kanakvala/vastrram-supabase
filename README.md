@@ -1,4 +1,4 @@
-# VastrRam CRM — Supabase (v356 centered flame PWA icon and full-screen branded launch)
+# VastrRam CRM — Supabase (v357 centered flame PWA icon)
 
 ## v354 secure short public links
 
@@ -40,20 +40,9 @@ The SQL files in `supabase/migrations/` are follow-on migrations for the existin
 - `supabase/`: supplied database migration and maintenance SQL.
 
 
-## v355 branding restoration and PWA launch
+## v357 PWA behavior
 
-- Restores the previous VastrRam site logo, stylesheet, light-theme appearance, offline page, favicon and installed-app icon set.
-- Removes the full-screen splash from normal website/browser loading; the previous sign-in/loading flow is retained.
-- Adds a separate animated full-screen launch layer only when the site is opened as an installed PWA. It uses the supplied gold VastrRam by Monika lockup artwork and fades away when the app shell is ready (with a short failsafe).
-- Link previews use a 1200×630 image matching the centered gold flame favicon on the same deep-navy background.
-- Retains v354's faster WhatsApp sharing, cached secure short-link reuse, stale-data checks and amount-specific advance links.
-- Customer-facing order tracking and the WhatsApp preparation screen use the original VastrRam site branding.
-
-
-## v356 PWA icon and launch-screen refinement
-
-- The installed-app icon, Android maskable icon, Apple touch icon, favicon, and link-preview artwork now use the supplied centered gold flame on the deep-navy background.
-- The PWA launch screen now fills the viewport with the supplied full VastrRam by Monika artwork and its original navy texture; portrait, landscape, and tablet layouts use aspect-matched artwork. A restrained fade-and-zoom entrance animates the complete artwork.
-- The ordinary website header logo, login branding, and original browser loading flow are unchanged. The full-screen animation is displayed only in installed-PWA standalone mode.
-- Native Android/iOS launch splash remains operating-system controlled; the animated full artwork is the first in-app PWA screen after the native splash.
-- The link-preview image matches the same centered flame icon.
+- The custom in-app full-screen VastrRam artwork/animation has been removed. Installed PWAs open directly into the normal VastrRam website loading and sign-in flow.
+- The operating system may still show its native PWA launch screen; its icon/background are controlled by the browser and the web app manifest.
+- The centered gold flame on the deep-navy background remains the favicon and installed-app icon, including the maskable icon. Link previews continue to use the matching flame artwork.
+- The original VastrRam site header, login branding, customer-facing pages, faster WhatsApp sharing, and CRM functionality are unchanged.

@@ -1,5 +1,5 @@
-/* VastrRam v356 — safe PWA shell cache. Never caches Supabase data, payment, auth or Netlify function responses. */
-const CACHE_NAME = 'vastrram-static-v356';
+/* VastrRam v357 — safe PWA shell cache without custom opening overlay. Never caches Supabase data, payment, auth or Netlify function responses. */
+const CACHE_NAME = 'vastrram-static-v357';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_URLS = [
   OFFLINE_URL,
@@ -13,10 +13,6 @@ const PRECACHE_URLS = [
   '/assets/favicon-48-v356.png',
   '/assets/favicon-v356.ico',
   '/assets/vastrram-logo.png',
-  '/assets/vastrram-pwa-launch-portrait-v356.jpg',
-  '/assets/vastrram-pwa-launch-landscape-v356.jpg',
-  '/assets/vastrram-pwa-launch-tablet-v356.jpg',
-  '/assets/vastrram-pwa-launch-desktop-v356.jpg',
   '/assets/vastrram-share-preview-v356.jpg',
   '/assets/vastrram-styles.v352.css',
   '/assets/vastrram-app.v354.js',
