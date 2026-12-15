@@ -1,4 +1,4 @@
-# VastrRam CRM — Supabase (v357 centered flame PWA icon)
+# VastrRam CRM — Supabase (v358 full-logo link preview; centered flame PWA icon)
 
 ## v354 secure short public links
 
@@ -46,3 +46,10 @@ The SQL files in `supabase/migrations/` are follow-on migrations for the existin
 - The operating system may still show its native PWA launch screen; its icon/background are controlled by the browser and the web app manifest.
 - The centered gold flame on the deep-navy background remains the favicon and installed-app icon, including the maskable icon. Link previews continue to use the matching flame artwork.
 - The original VastrRam site header, login branding, customer-facing pages, faster WhatsApp sharing, and CRM functionality are unchanged.
+
+
+## v358 link preview
+
+- WhatsApp and other social link previews use the supplied full VastrRam by Monika gold wordmark artwork on its original deep-navy background.
+- The preview image is served as a versioned 1200×630 JPEG and is referenced by both Open Graph and Twitter large-card metadata.
+- The centered gold flame favicon and installed-app icon are unchanged. The custom PWA opening screen remains removed.
