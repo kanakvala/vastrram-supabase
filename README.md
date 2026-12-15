@@ -1,8 +1,15 @@
-# VastrRam CRM — Supabase (v352 notification focus and desktop chart spacing fix)
+# VastrRam CRM — Supabase (v353 notification focus and desktop chart spacing fix)
+
+## v353 secure short public links
+
+- New customer-facing invoice, bill-payment, advance-payment, and delivery-tracking links use compact URLs in the form `https://your-domain/#s=XXXXXXXXXXXX` (12 cryptographically random URL-safe characters, 72 bits of entropy).
+- Short codes are opaque and are not derived from customer names, order IDs, or sequential values. They resolve through records stored in the existing `publicCustomerAccounts` collection; no new database table or migration is required.
+- Existing long `#invoice=`, `#customerpay=`, and `#delivery=` links remain supported, so previously sent WhatsApp messages continue to work.
+- Generate fresh links from the CRM after deploying v353. Previously sent messages are not rewritten automatically.
 
 This repository contains the source files for the Supabase-backed VastrRam CRM. The `dist/` directory is generated during the Netlify build and is intentionally not included.
 
-## v352 dashboard updates
+## v353 dashboard updates
 
 - Restored a visible in/out notification glow on the matching live order card in Upcoming, Completed-overdue, and Ready to Ship / Shipped sections.
 - Reduced excess left and bottom whitespace inside the desktop six-month sales chart without changing the overall dashboard section height.

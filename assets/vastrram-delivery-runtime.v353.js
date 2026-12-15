@@ -15,9 +15,10 @@
    const snapshot=await db.collection('publicCustomerAccounts').doc(account.token).collection('invoices').doc(String(order.id)).get();
    const current=snapshot.exists?(snapshot.data().order||order):order;
    const stage=deliveryStatusOf(current);
-   const trackingUrl=location.href.split('#')[0]+'#delivery='+encodeURIComponent(account.token)+'&order='+encodeURIComponent(order.id);
+   const orderShortLinks=account.shortLinksByOrderId?.[String(order.id)]||{};
+   const trackingUrl=orderShortLinks.tracking?vastrramShortLinkUrl(orderShortLinks.tracking):location.href.split('#')[0]+'#delivery='+encodeURIComponent(account.token)+'&order='+encodeURIComponent(order.id);
    const due=orderOutstandingAmount(current);
-   const paymentUrl=due>0?location.href.split('#')[0]+'#customerpay='+encodeURIComponent(account.token)+'&bill='+encodeURIComponent(order.id):'';
+   const paymentUrl=due>0?(orderShortLinks.payment?vastrramShortLinkUrl(orderShortLinks.payment):location.href.split('#')[0]+'#customerpay='+encodeURIComponent(account.token)+'&bill='+encodeURIComponent(order.id)):'';
    const name=String(customer.name||'Customer'),orderNo=String(current.orderNo||current.id||orderId);
    const stageNote=stage==='Delivered'?'Your order has been marked as delivered.':stage==='Shipped'?'Your order has been shipped and is with the delivery partner.':stage==='Ready to ship'?'Your order is ready to ship.': 'Your order is being prepared. You can follow its delivery progress using the link below.';
    await ensureWhatsAppTemplatesLoaded();
@@ -29,8 +30,10 @@
  };
 
  async function openPublicDeliveryPage(){
-  if(!/^#delivery=/.test(location.hash))return;
-  const params=new URLSearchParams(location.hash.slice(1));
+  let publicRouteHash=location.hash;
+  try{publicRouteHash=await window.resolveVastrRamPublicShortLinkHash(location.hash);}catch(_){return;}
+  if(!/^#delivery=/.test(publicRouteHash))return;
+  const params=new URLSearchParams(publicRouteHash.slice(1));
   const token=String(params.get('delivery')||''),orderId=String(params.get('order')||'');
   window.PUBLIC_INVOICE_MODE=true;
   document.body.classList.add('public-invoice-mode','public-delivery-mode');
@@ -58,9 +61,9 @@
     const data=snapshot.data()||{},order={...(data.order||data),id:String((data.order||data).id||snapshot.id),orderNo:String((data.order||data).orderNo||data.invoiceNo||snapshot.id),amount:Number((data.order||data).amount??data.amount??0),paidAmount:Number((data.order||data).paidAmount??data.paidAmount??0),balanceAmount:Number((data.order||data).balanceAmount??data.balanceAmount??0),deliveryStatus:String((data.order||data).deliveryStatus||'Ordered'),deliveryPartner:String((data.order||data).deliveryPartner||''),trackingId:String((data.order||data).trackingId||''),deliveryDate:String((data.order||data).deliveryDate||''),completedDate:String((data.order||data).completedDate||''),createdDate:String((data.order||data).createdDate||(data.order||data).date||'')};
     const stage=deliveryStatusOf(order),balance=orderOutstandingAmount(order),items=orderItems(order),progress=deliveryProgressMarkup(order);
     const paymentBaseUrl=location.href.split('#')[0]+'#customerpay='+encodeURIComponent(token);
-    const paymentUrl=paymentBaseUrl+'&bill='+encodeURIComponent(order.id);
-    const advancePaymentUrl=paymentBaseUrl;
-    const invoiceOrderForLink={...order,customerId:String(order.customerId||account.customerId||''),customer:{id:String(order.customerId||account.customerId||''),name:String(account.customerName||'Customer'),phone:String(account.phone||''),address:String(account.address||''),city:String(account.city||''),publicAccountToken:token}};
+    const invoiceOrderForLink={...order,shortLinks:data.shortLinks||{},customerId:String(order.customerId||account.customerId||''),customer:{id:String(order.customerId||account.customerId||''),name:String(account.customerName||'Customer'),phone:String(account.phone||''),address:String(account.address||''),city:String(account.city||''),publicAccountToken:token}};
+    const paymentUrl=await publicPaymentUrlForOrder(invoiceOrderForLink,token);
+    const advancePaymentUrl=account.shortLinks?.advance?vastrramShortLinkUrl(account.shortLinks.advance):paymentBaseUrl;
     const invoiceUrl=await publicInvoiceUrlForOrder(invoiceOrderForLink,token);
     const statusText=stage==='Delivered'?'Your order has been delivered. Thank you for shopping with us.':stage==='Shipped'?'Your order is on the way with the delivery partner.':stage==='Ready to ship'?'Your order is packed and ready for dispatch.':'Your order has been recorded. Delivery progress will appear here as it moves forward.';
     root.innerHTML=`<div class="public-delivery-shell">
@@ -79,5 +82,5 @@
    if(typeof invoiceRef.onSnapshot==='function')invoiceRef.onSnapshot(render,error=>{console.warn('Delivery tracking live update unavailable:',error);});
   }catch(error){fail(error&&error.message||'Unable to load your tracking details. Please try again later.');}
  }
- if(location.hash.startsWith('#delivery='))openPublicDeliveryPage();
+ if(location.hash.startsWith('#delivery=')||location.hash.startsWith('#s='))openPublicDeliveryPage();
 })();

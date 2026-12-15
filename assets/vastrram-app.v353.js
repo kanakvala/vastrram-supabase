@@ -4551,6 +4551,83 @@ function makePublicAccountToken(){
  else for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);
  return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 }
+const VASTRRAM_PUBLIC_SHORT_LINK_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const VASTRRAM_PUBLIC_SHORT_LINK_PATTERN=/^[A-Za-z0-9_-]{12}$/;
+function makeVastrRamPublicShortCode(){
+ if(!window.crypto||typeof window.crypto.getRandomValues!=='function')throw new Error('This browser cannot create a secure short link. Update the browser and try again.');
+ const bytes=new Uint8Array(12);window.crypto.getRandomValues(bytes);
+ return Array.from(bytes,value=>VASTRRAM_PUBLIC_SHORT_LINK_ALPHABET[value&63]).join('');
+}
+function vastrramShortLinkUrl(code){return location.href.split('#')[0]+'#s='+encodeURIComponent(String(code||''));}
+function vastrramIsSafeShortLinkTarget(hash){
+ const value=String(hash||'');if(!value.startsWith('#'))return false;
+ const params=new URLSearchParams(value.slice(1)),keys=[...params.keys()];
+ if(keys.length===1&&keys[0]==='invoice')return /^[A-Za-z0-9_-]+$/.test(params.get('invoice')||'');
+ if(keys.length===2&&keys.includes('delivery')&&keys.includes('order'))return /^[A-Za-z0-9_-]+$/.test(params.get('delivery')||'')&&!!params.get('order');
+ if((keys.length===1||keys.length===2)&&keys[0]==='customerpay'){
+  const optional=keys[1]||'';if(optional&&optional!=='bill'&&optional!=='advanceAmount')return false;
+  if(optional==='bill'&&!params.get('bill'))return false;
+  if(optional==='advanceAmount'&&!/^\d+(?:\.\d{1,2})?$/.test(params.get('advanceAmount')||''))return false;
+  return /^[A-Za-z0-9_-]+$/.test(params.get('customerpay')||'');
+ }
+ return false;
+}
+async function ensureVastrRamPublicShortCode(existingCode,linkType,destinationHash,meta={}){
+ const accountToken=String(meta.accountToken||''),customerId=String(meta.customerId||''),billId=String(meta.billId||'');
+ const canReuse=async code=>{
+  const snap=await db.collection('publicCustomerAccounts').doc(code).get();
+  if(!snap.exists)return true;
+  const data=snap.data()||{};
+  return data.recordType==='VASTRRAM_PUBLIC_SHORT_LINK'
+   &&String(data.shortLinkType||'')===String(linkType)
+   &&String(data.targetAccountToken||'')===accountToken
+   &&String(data.targetBillId||'')===billId;
+ };
+ if(VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(existingCode||''))&&await canReuse(String(existingCode)))return String(existingCode);
+ for(let attempt=0;attempt<8;attempt++){
+  const code=makeVastrRamPublicShortCode();
+  if(await canReuse(code))return code;
+ }
+ throw new Error('A secure short link could not be allocated. Please retry.');
+}
+function vastrramPublicShortLinkData(linkType,destinationHash,meta={}){
+ const now=firebase.firestore.FieldValue.serverTimestamp();
+ return {recordType:'VASTRRAM_PUBLIC_SHORT_LINK',shortLinkType:String(linkType),destinationHash:String(destinationHash),targetAccountToken:String(meta.accountToken||''),targetBillId:String(meta.billId||''),customerId:String(meta.customerId||''),updatedAt:now,createdAt:now};
+}
+async function createVastrRamPublicShortLink(linkType,destinationHash,meta={}){
+ if(!vastrramIsSafeShortLinkTarget(destinationHash))throw new Error('The requested public destination is not valid.');
+ const code=await ensureVastrRamPublicShortCode('',linkType,destinationHash,meta);
+ await db.collection('publicCustomerAccounts').doc(code).set(vastrramPublicShortLinkData(linkType,destinationHash,meta),{merge:true});
+ return vastrramShortLinkUrl(code);
+}
+function showVastrRamShortLinkUnavailable(message){
+ if(document.querySelector('.public-short-link-error'))return;
+ window.PUBLIC_INVOICE_MODE=true;document.body.classList.add('public-invoice-mode');document.body.classList.remove('auth-pending');
+ const login=document.getElementById('loginView'),app=document.getElementById('appView');
+ if(login)login.classList.add('hidden');if(app)app.classList.add('hidden');
+ const page=document.createElement('main');page.className='public-short-link-error public-invoice-page';
+ page.innerHTML='<section style="max-width:560px;margin:12vh auto;padding:26px;text-align:center;font-family:Arial,sans-serif;background:#fff;border:1px solid #e2e8f0;border-radius:18px"><div style="font-size:38px">🔗</div><h2>Link unavailable</h2><p>'+esc(message||'This link is not valid anymore. Please ask VastrRam by Monika to share a fresh link.')+'</p><p style="color:#64748b">For security, short links use private random codes and cannot be recreated from an order number.</p></section>';
+ document.body.appendChild(page);
+}
+window.resolveVastrRamPublicShortLinkHash=async function(hash=location.hash){
+ const current=String(hash||'');if(!current.startsWith('#s='))return current;
+ try{
+  const code=decodeURIComponent(current.slice(3)).trim();
+  if(!VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(code))throw new Error('This short link is malformed. Please request a fresh link.');
+  let cached=window.__vastrramShortLinkResolveCache;
+  if(!cached||cached.code!==code){
+   const promise=(async()=>{
+    const snap=await db.collection('publicCustomerAccounts').doc(code).get();
+    if(!snap.exists)throw new Error('This short link does not exist or has been removed. Please request a fresh link.');
+    const data=snap.data()||{},destination=String(data.destinationHash||'');
+    if(data.recordType!=='VASTRRAM_PUBLIC_SHORT_LINK'||!vastrramIsSafeShortLinkTarget(destination))throw new Error('This short link is invalid or has expired. Please request a fresh link.');
+    return destination;
+   })();
+   cached={code,promise};window.__vastrramShortLinkResolveCache=cached;
+  }
+  return await cached.promise;
+ }catch(error){showVastrRamShortLinkUnavailable(error?.message||'This short link is unavailable.');throw error;}
+};
 async function syncPublicCustomerAccount(customerId){
  if(!customerId)throw Error('Customer is not selected.');
  const customerRef=db.collection('customers').doc(String(customerId));
@@ -4580,22 +4657,62 @@ async function syncPublicCustomerAccount(customerId){
  });
  const aggregateBalance=Number(invoices.reduce((sum,row)=>sum+Number(row.order.balanceAmount||0),0).toFixed(2));
  const accountRef=db.collection('publicCustomerAccounts').doc(token);
- await accountRef.set({customerId:String(customerId),customerName:String(customerData.name||'Customer'),phone:String(customerData.phone||''),address:String(customerData.address||''),city:String(customerData.city||''),aggregateBalance,advanceBalance,invoiceCount:invoices.length,upiId:String(invoiceUpiId||''),showCustomAdvancePaymentOption:invoicePaymentSettings.showCustomAdvancePaymentOption,showSettledAdvancePaymentOption:invoicePaymentSettings.showSettledAdvancePaymentOption,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
- const currentIds=new Set(invoices.map(x=>x.id)),invoiceRef=accountRef.collection('invoices');
- for(let i=0;i<invoices.length;i+=400){
+ const accountBefore=await accountRef.get(),priorAccountShortLinks=accountBefore.exists?(accountBefore.data()?.shortLinks||{}):{};
+ const accountAdvanceHash='#customerpay='+encodeURIComponent(token);
+ const advanceCode=await ensureVastrRamPublicShortCode(priorAccountShortLinks.advance,'advance',accountAdvanceHash,{customerId,accountToken:token,billId:''});
+ const accountShortLinks={advance:advanceCode};
+ const invoiceRef=accountRef.collection('invoices'),existingInvoiceSnapshot=await invoiceRef.get();
+ const existingById=new Map(existingInvoiceSnapshot.docs.map(doc=>[String(doc.id),doc.data()||{}]));
+ const preparedInvoices=[],shortLinkWrites=[];
+ shortLinkWrites.push({code:advanceCode,data:vastrramPublicShortLinkData('advance',accountAdvanceHash,{customerId,accountToken:token,billId:''})});
+ for(const row of invoices){
+  const previous=existingById.get(String(row.id))||{},old=previous.shortLinks||{};
+  const invoiceHash=await publicInvoiceDestinationHashForOrder(row.order,token);
+  const paymentHash='#customerpay='+encodeURIComponent(token)+'&bill='+encodeURIComponent(row.id);
+  const trackingHash='#delivery='+encodeURIComponent(token)+'&order='+encodeURIComponent(row.id);
+  const meta={customerId,accountToken:token,billId:String(row.id)};
+  const [invoiceCode,paymentCode,trackingCode]=await Promise.all([
+   ensureVastrRamPublicShortCode(old.invoice,'invoice',invoiceHash,meta),
+   ensureVastrRamPublicShortCode(old.payment,'payment',paymentHash,meta),
+   ensureVastrRamPublicShortCode(old.tracking,'tracking',trackingHash,meta)
+  ]);
+  const shortLinks={invoice:invoiceCode,payment:paymentCode,tracking:trackingCode};
+  preparedInvoices.push({...row,shortLinks});
+  shortLinkWrites.push(
+   {code:invoiceCode,data:vastrramPublicShortLinkData('invoice',invoiceHash,meta)},
+   {code:paymentCode,data:vastrramPublicShortLinkData('payment',paymentHash,meta)},
+   {code:trackingCode,data:vastrramPublicShortLinkData('tracking',trackingHash,meta)}
+  );
+ }
+ await accountRef.set({customerId:String(customerId),customerName:String(customerData.name||'Customer'),phone:String(customerData.phone||''),address:String(customerData.address||''),city:String(customerData.city||''),aggregateBalance,advanceBalance,invoiceCount:invoices.length,upiId:String(invoiceUpiId||''),showCustomAdvancePaymentOption:invoicePaymentSettings.showCustomAdvancePaymentOption,showSettledAdvancePaymentOption:invoicePaymentSettings.showSettledAdvancePaymentOption,shortLinks:accountShortLinks,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+ for(let i=0;i<shortLinkWrites.length;i+=400){
+  const batch=db.batch();shortLinkWrites.slice(i,i+400).forEach(row=>batch.set(db.collection('publicCustomerAccounts').doc(row.code),row.data,{merge:true}));await batch.commit();
+ }
+ const currentIds=new Set(preparedInvoices.map(x=>x.id));
+ for(let i=0;i<preparedInvoices.length;i+=400){
   const batch=db.batch();
-  invoices.slice(i,i+400).forEach(row=>batch.set(invoiceRef.doc(row.id),{
+  preparedInvoices.slice(i,i+400).forEach(row=>batch.set(invoiceRef.doc(row.id),{
    invoiceNo:row.order.orderNo,invoiceDate:row.order.createdDate,amount:row.order.amount,
    paidAmount:row.order.paidAmount,balanceAmount:row.order.balanceAmount,paymentStatus:row.order.paymentStatus,
-   order:row.order,updatedAt:firebase.firestore.FieldValue.serverTimestamp()
+   order:row.order,shortLinks:row.shortLinks,updatedAt:firebase.firestore.FieldValue.serverTimestamp()
   },{merge:true}));
   await batch.commit();
  }
- const existing=await invoiceRef.get(),stale=existing.docs.filter(doc=>!currentIds.has(doc.id));
- for(let i=0;i<stale.length;i+=400){const batch=db.batch();stale.slice(i,i+400).forEach(doc=>batch.delete(doc.ref));await batch.commit();}
+ const stale=existingInvoiceSnapshot.docs.filter(doc=>!currentIds.has(String(doc.id)));
+ for(let i=0;i<stale.length;i+=400){
+  const batch=db.batch();
+  stale.slice(i,i+400).forEach(doc=>{
+   const links=doc.data()?.shortLinks||{};
+   Object.values(links).filter(code=>VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(code||''))).forEach(code=>batch.delete(db.collection('publicCustomerAccounts').doc(String(code))));
+   batch.delete(doc.ref);
+  });
+  await batch.commit();
+ }
  const localCustomer=customers.find(c=>c.id===String(customerId));if(localCustomer)localCustomer.publicAccountToken=token;
- return {token,customerId:String(customerId),aggregateBalance,advanceBalance,invoiceCount:invoices.length,customerName:String(customerData.name||'Customer'),upiId:String(invoiceUpiId||''),...invoicePaymentSettings};
+ const shortLinksByOrderId=Object.fromEntries(preparedInvoices.map(row=>[String(row.id),row.shortLinks]));
+ return {token,customerId:String(customerId),aggregateBalance,advanceBalance,invoiceCount:invoices.length,customerName:String(customerData.name||'Customer'),upiId:String(invoiceUpiId||''),shortLinks:accountShortLinks,shortLinksByOrderId,...invoicePaymentSettings};
 }
+
 async function applyCustomerAdvance(customerId,additionalCredit=0,paymentDetails={}){
  if(!customerId)throw new Error('Customer is not selected.');
  const amount=Number(additionalCredit);
@@ -4850,7 +4967,7 @@ async function openCustomerPaymentWhatsApp(customerId,orderId,statusEl){
   await refreshInvoiceUpi();
   const account=await syncPublicCustomerAccount(customerId);
   if(!account.upiId)throw new Error('Online payment is not configured. Add your UPI ID in Settings before sending payment links.');
-  const paymentUrl=location.href.split('#')[0]+'#customerpay='+encodeURIComponent(account.token)+'&bill='+encodeURIComponent(order.id);
+  const paymentUrl=await publicPaymentUrlForOrder(order,account.token);
   const invoiceUrl=await publicInvoiceUrlForOrder(order,account.token);
   await ensureWhatsAppTemplatesLoaded();
   const message=buildWhatsAppOrderMessage(order,customer,invoiceUrl,paymentUrl,account.aggregateBalance,account.invoiceCount,account.advanceBalance);
@@ -4873,7 +4990,8 @@ async function openCustomerAdvanceWhatsApp(customerId,amount,statusEl){
   if(Number(account.aggregateBalance||0)>0.009)throw new Error('Advance payments are available only after all outstanding bills are fully paid. Please clear unpaid or partially paid bills first.');
   const allowAdvance=account.showSettledAdvancePaymentOption!==false;
   if(!allowAdvance)throw new Error('Advance payments are disabled in Billing Settings. Enable advance payments after all bills are paid before sending this request.');
-  const paymentUrl=location.href.split('#')[0]+'#customerpay='+encodeURIComponent(account.token)+'&advanceAmount='+encodeURIComponent(Number(amount).toFixed(2));
+  const paymentHash='#customerpay='+encodeURIComponent(account.token)+'&advanceAmount='+encodeURIComponent(Number(amount).toFixed(2));
+  const paymentUrl=await createVastrRamPublicShortLink('advance-payment',paymentHash,{customerId:String(customerId),accountToken:account.token,billId:''});
   await ensureWhatsAppTemplatesLoaded();
   const message=renderWhatsAppTemplate(whatsappTemplateBodyFor('advance_payment'),buildWhatsAppTemplateValues({},customer,{requestedAmount:amount,paymentUrl,advanceBalance:account.advanceBalance||0,aggregateBalance:account.aggregateBalance||0}));
   /* Existing business rule retained: advance request is allowed only after all bills are paid and the Billing setting is enabled. */
@@ -9356,7 +9474,7 @@ window.downloadBillPdf=async id=>{const o=orders.find(x=>x.id===id);if(o)try{awa
 async function toBase64Url(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));let packed=bytes;if(typeof CompressionStream!=='undefined'){const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));packed=new Uint8Array(await new Response(stream).arrayBuffer());}let binary='';for(let i=0;i<packed.length;i++)binary+=String.fromCharCode(packed[i]);return (typeof CompressionStream!=='undefined'?'z':'j')+btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
 async function fromBase64Url(value){const mode=value[0],b64=value.slice(1).replace(/-/g,'+').replace(/_/g,'/');const binary=atob(b64);const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));let raw=bytes;if(mode==='z'&&typeof DecompressionStream!=='undefined'){const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));raw=new Uint8Array(await new Response(stream).arrayBuffer());}return JSON.parse(new TextDecoder().decode(raw));}
 
-async function publicInvoiceUrlForOrder(o,accountToken=''){
+async function publicInvoiceDestinationHashForOrder(o,accountToken=''){
  const c=billCustomer(o),orderId=String(o.orderNo||o.id),balance=orderOutstandingAmount(o),paid=Number(o.paidAmount||0);
  let token=String(accountToken||c.publicAccountToken||o.customerPublicToken||'');
  if(!token&&!window.PUBLIC_INVOICE_MODE&&o.customerId){const account=await syncPublicCustomerAccount(o.customerId);token=account.token;}
@@ -9368,7 +9486,27 @@ async function publicInvoiceUrlForOrder(o,accountToken=''){
   Number(o.gstRate??(invoiceBillingSettings||{}).gstRate??18),o.gstPricingMode||(invoiceBillingSettings||{}).gstPricingMode||'inclusive',
   deliveryStatusOf(o),String(o.deliveryPartner||''),String(o.trackingId||''),String(o.orderStatus||(o.completedDate?'Completed':'Pending')),String(o.completedDate||''),String(o.deliveryDate||''),o.shippingChargeEnabled===true,Number(o.shippingCharge||0),vastrramNormalizeGstConfig(o,invoiceBillingSettings).gstType,vastrramNormalizeGstConfig(o,invoiceBillingSettings).cgstRate,vastrramNormalizeGstConfig(o,invoiceBillingSettings).sgstRate,vastrramNormalizeGstConfig(o,invoiceBillingSettings).igstRate
   ],c:[String(c.name||''),String(c.phone||''),String(c.address||''),String(c.city||''),token,String(c.id||o.customerId||'')]};
- return location.href.split('#')[0]+'#invoice='+await toBase64Url(compactPayload);
+ return '#invoice='+await toBase64Url(compactPayload);
+}
+async function vastrramShortCodeForOrder(kind,o,token=''){
+ const direct=String(o?.shortLinks?.[kind]||'');if(VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(direct))return direct;
+ const accountToken=String(token||o?.customerPublicToken||o?.customer?.publicAccountToken||'');
+ if(!accountToken||!o?.id)return '';
+ try{const snap=await db.collection('publicCustomerAccounts').doc(accountToken).collection('invoices').doc(String(o.id)).get();const code=String(snap.data()?.shortLinks?.[kind]||'');return VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(code)?code:'';}catch(_){return '';}
+}
+async function publicInvoiceUrlForOrder(o,accountToken=''){
+ let token=String(accountToken||o?.customerPublicToken||o?.customer?.publicAccountToken||'');
+ if(!token&&!window.PUBLIC_INVOICE_MODE&&o?.customerId){const account=await syncPublicCustomerAccount(o.customerId);token=account.token;const code=account.shortLinksByOrderId?.[String(o.id)]?.invoice;if(code)return vastrramShortLinkUrl(code);}
+ const existingCode=await vastrramShortCodeForOrder('invoice',o,token);
+ if(existingCode)return vastrramShortLinkUrl(existingCode);
+ const destination=await publicInvoiceDestinationHashForOrder(o,token);
+ return location.href.split('#')[0]+destination;
+}
+async function publicPaymentUrlForOrder(o,token=''){
+ const accountToken=String(token||o?.customerPublicToken||o?.customer?.publicAccountToken||'');
+ const code=await vastrramShortCodeForOrder('payment',o,accountToken);
+ if(code)return vastrramShortLinkUrl(code);
+ return location.href.split('#')[0]+'#customerpay='+encodeURIComponent(accountToken)+'&bill='+encodeURIComponent(o.id);
 }
 
 async function sendWhatsAppInvoiceMessage(id){
@@ -9385,7 +9523,7 @@ async function sendWhatsAppInvoiceMessage(id){
   const invoiceUrl=await publicInvoiceUrlForOrder(latestOrder,customerAccount.token);
   const billBalance=orderOutstandingAmount(latestOrder);
   const paymentUrl=billBalance>0
-   ?location.href.split('#')[0]+'#customerpay='+encodeURIComponent(customerAccount.token)+'&bill='+encodeURIComponent(o.id)
+   ?await publicPaymentUrlForOrder(latestOrder,customerAccount.token)
    :'';
   await ensureWhatsAppTemplatesLoaded();
   const message=buildWhatsAppOrderMessage(latestOrder,c,invoiceUrl,paymentUrl,customerAccount.aggregateBalance,customerAccount.invoiceCount,customerAccount.advanceBalance);
@@ -9617,17 +9755,19 @@ function bindCustomerInvoicePayment(container,account,currentOrder,historyRows=[
  update();
 }
 (async function openPublicCustomerPaymentPage(){
- const match=location.hash.match(/^#customerpay=([^&]+)/);if(!match)return;
- const paymentHashParams=new URLSearchParams(location.hash.slice(1));
- const requestedBillId=String(paymentHashParams.get('bill')||'');
- const requestedAdvanceAmountRaw=Number(paymentHashParams.get('advanceAmount')||0);
- const requestedAdvanceAmount=Number.isFinite(requestedAdvanceAmountRaw)&&requestedAdvanceAmountRaw>0?Number(requestedAdvanceAmountRaw.toFixed(2)):0;
+ if(!/^#(?:customerpay=|s=)/.test(location.hash))return;
  window.PUBLIC_INVOICE_MODE=true;document.body.classList.add('public-invoice-mode');document.body.classList.remove('auth-pending');hideAdminShellForPublicPage();
- const token=decodeURIComponent(match[1]),root=document.createElement('main');
- root.className='public-customer-account-page';
+ const root=document.createElement('main');root.className='public-customer-account-page';
  root.innerHTML='<section class="public-account-card public-account-loading">Loading your VastrRam account…</section>';
  document.body.appendChild(root);
  try{
+  const paymentRouteHash=await window.resolveVastrRamPublicShortLinkHash(location.hash);
+  const match=paymentRouteHash.match(/^#customerpay=([^&]+)/);if(!match){root.remove();return;}
+  const paymentHashParams=new URLSearchParams(paymentRouteHash.slice(1));
+  const requestedBillId=String(paymentHashParams.get('bill')||'');
+  const requestedAdvanceAmountRaw=Number(paymentHashParams.get('advanceAmount')||0);
+  const requestedAdvanceAmount=Number.isFinite(requestedAdvanceAmountRaw)&&requestedAdvanceAmountRaw>0?Number(requestedAdvanceAmountRaw.toFixed(2)):0;
+  const token=decodeURIComponent(match[1]);
   const ref=db.collection('publicCustomerAccounts').doc(token),snap=await ref.get();
   if(!snap.exists)throw Error('Customer account link is unavailable. Please ask VastrRam by Monika to share a fresh link.');
   const account={...snap.data()};
@@ -9705,22 +9845,25 @@ function bindCustomerInvoicePayment(container,account,currentOrder,historyRows=[
    renderAccountPayment();
   }));
  }catch(error){
+  if(location.hash.startsWith('#s='))return;
   root.innerHTML=`<section class="public-account-card public-account-error"><h2>Unable to check customer balance</h2><p>${esc(error.message)}</p></section>`;
  }
 })();
 // Public invoice links carry a read-only invoice snapshot. Public account history is loaded by a random token.
 async function openPublicInvoice(){
- const routeMatch=location.hash.match(/^#invoice=([^&]+)/);if(!routeMatch)return;
  if(window.__vastrramInvoiceOpening)return;
  window.__vastrramInvoiceOpening=true;
- const initialOwnerId=new URLSearchParams(location.hash.split('&').slice(1).join('&')).get('ownerBill');
+ let publicRouteHash=location.hash;
+ try{publicRouteHash=await window.resolveVastrRamPublicShortLinkHash(location.hash);}catch(_){window.__vastrramInvoiceOpening=false;return;}
+ const routeMatch=publicRouteHash.match(/^#invoice=([^&]+)/);if(!routeMatch){window.__vastrramInvoiceOpening=false;return;}
+ const initialOwnerId=new URLSearchParams(publicRouteHash.slice(1)).get('ownerBill');
  let appCustomerRecords=[],appOrderRecords=[];
  if(initialOwnerId&&!window.__vastrramAppReady){await new Promise(resolve=>{const done=()=>resolve();window.addEventListener('vastrram-app-ready',done,{once:true});setTimeout(done,25000);});}
  appCustomerRecords=Array.isArray(customers)?customers.slice():[];
  appOrderRecords=Array.isArray(orders)?orders.slice():[];
  // The signed-in app loads billing settings during startup; skip another Supabase database read for admin invoices.
  if(!(initialOwnerId&&window.__vastrramAppReady&&auth.currentUser))await refreshInvoiceUpi();
- const match=location.hash.match(/^#invoice=([^&]+)/);if(!match)return;
+ const match=publicRouteHash.match(/^#invoice=([^&]+)/);if(!match)return;
  window.PUBLIC_INVOICE_MODE=true;
  try{
   let payload=await fromBase64Url(match[1]);
@@ -9850,6 +9993,7 @@ async function openPublicInvoice(){
   bindSelectedActions();
   document.title=(selectedInvoice.orderNo||'Invoice')+' | VastrRam by Monika';
  }catch(error){
+  if(location.hash.startsWith('#s='))return;
   document.body.classList.add('public-invoice-mode');document.body.classList.remove('auth-pending');
   const root=document.createElement('main');root.className='public-invoice-page';root.innerHTML='<section style="max-width:600px;margin:12vh auto;padding:24px;text-align:center;font-family:Arial;background:#fff;border-radius:18px"><h2>Invoice link unavailable</h2><p>This invoice link may be incomplete. Please ask the sender to share it again.</p></section>';document.body.appendChild(root);
  }finally{window.__vastrramInvoiceOpening=false;}
@@ -9862,7 +10006,7 @@ function closeVastrRamBillView(tab='dashboard') {
  window.PUBLIC_INVOICE_MODE=false;
  const app=$('appView');if(app&&auth.currentUser)app.classList.remove('hidden');
  const login=$('loginView');if(login)login.classList.toggle('hidden',!!(auth.currentUser));
- if(location.hash.startsWith('#invoice='))history.replaceState(null,'',location.pathname+location.search);
+ if(location.hash.startsWith('#invoice=')||location.hash.startsWith('#s='))history.replaceState(null,'',location.pathname+location.search);
  if(auth.currentUser){
   let restoreY=0,selectedTab=tab;
   if(tab==='return'||tab==='orders'){try{const state=JSON.parse(localStorage.getItem(VASTRRAM_UI_STATE_KEY)||'null');if(state){if(tab==='return')selectedTab=['dashboard','customers','orders','centralPayments'].includes(state.tab)?state.tab:'dashboard';restoreY=Math.max(0,Number(state.scrollY)||0);}}catch(_){if(tab==='return')selectedTab='dashboard';}}
@@ -9872,7 +10016,7 @@ function closeVastrRamBillView(tab='dashboard') {
  }
  document.title='VastrRam by Monika';
 }
-window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#invoice=')&&!new URLSearchParams(location.hash.slice(1)).has('ownerBill')){openPublicInvoice();}else if(document.querySelector('.public-invoice-page')){closeVastrRamBillView('return');}});
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#invoice=')||location.hash.startsWith('#s=')){openPublicInvoice();}else if(document.querySelector('.public-invoice-page')){closeVastrRamBillView('return');}});
 
 
 let activeBillScanner=null;
@@ -9952,7 +10096,17 @@ async function handleScannedBillValue(value){
   scanCameraReady=false;scanTorchMode='off';scanTorchCurrent=false;
  };
  // Current invoice QR: same #invoice= URL sent to the customer on WhatsApp.
- const decodedRaw=(()=>{try{return decodeURIComponent(raw);}catch(_){return raw;}})();
+ let decodedRaw=(()=>{try{return decodeURIComponent(raw);}catch(_){return raw;}})();
+ if(/#s=[A-Za-z0-9_-]{12}(?:$|[?&])/i.test(decodedRaw)){
+  const shortMatch=decodedRaw.match(/#s=([A-Za-z0-9_-]{12})/i);
+  if(shortMatch){
+   try{
+    const shortSnap=await db.collection('publicCustomerAccounts').doc(shortMatch[1]).get();
+    const shortData=shortSnap.exists?(shortSnap.data()||{}):{};
+    if(shortData.recordType==='VASTRRAM_PUBLIC_SHORT_LINK'&&shortData.shortLinkType==='invoice'&&vastrramIsSafeShortLinkTarget(shortData.destinationHash))decodedRaw=shortData.destinationHash;
+   }catch(error){console.warn('Could not resolve short invoice QR:',error);}
+  }
+ }
  const invoiceMatch=decodedRaw.match(/#invoice=([^&#]+)/i)||decodedRaw.match(/[?&]invoice=([^&#]+)/i);
  if(invoiceMatch){
   let payload=null,orderData=null;
@@ -10326,7 +10480,7 @@ $('scanQrBtn').onclick=async()=>{
 };
 
 
-if(location.hash.startsWith('#invoice=')){openPublicInvoice();}
+if(location.hash.startsWith('#invoice=')||location.hash.startsWith('#s=')){openPublicInvoice();}
 window.addEventListener('error',event=>{
  console.error('VastrRam runtime error:',event.error||event.message);
  const box=document.getElementById('appStatus');
