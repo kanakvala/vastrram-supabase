@@ -13,7 +13,7 @@
     "minimal-ui"
   ],
   "orientation": "any",
-  "background_color": "#f4f7fc",
+  "background_color": "#010342",
   "theme_color": "#f4f7fc",
   "categories": [
     "business",
@@ -22,19 +22,19 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/assets/vastrram-pwa-192.png",
+      "src": "/assets/vastrram-pwa-192-v356.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/vastrram-pwa-512.png",
+      "src": "/assets/vastrram-pwa-512-v356.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/vastrram-pwa-maskable-512.png",
+      "src": "/assets/vastrram-pwa-maskable-512-v356.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

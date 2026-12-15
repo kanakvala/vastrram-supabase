@@ -1,7 +1,18 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f7fc"><meta name="vastrram-build" content="v353-secure-short-public-links"><meta name="description" content="Vastrrambymonika customer and order management dashboard">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f7fc"><meta name="vastrram-build" content="v356-flame-app-icon-full-artwork-pwa-launch"><meta name="description" content="Vastrrambymonika customer and order management dashboard">
+<meta property="og:type" content="website">
+<meta property="og:title" content="VastrRam by Monika | Draping Divinity in Luxury">
+<meta property="og:description" content="VastrRam by Monika — customer, order and payment management.">
+<meta property="og:image" content="https://vastrrambymonika-customer-order-crm.netlify.app/assets/vastrram-share-preview-v356.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="VastrRam gold flame on deep navy background">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="VastrRam by Monika | Draping Divinity in Luxury">
+<meta name="twitter:description" content="Customer, order and payment management by VastrRam by Monika.">
+<meta name="twitter:image" content="https://vastrrambymonika-customer-order-crm.netlify.app/assets/vastrram-share-preview-v356.jpg">
 <script>
 // Detect customer-facing hash links before the browser can paint the admin login form.
 // Owner invoices carry ownerBill and remain behind Supabase Auth administrator authentication.
@@ -14,13 +25,20 @@
  if(publicRoute)document.documentElement.classList.add('public-link-loading');
 })();
 </script>
+<script>
+(()=>{
+ const standalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||
+   (window.matchMedia&&window.matchMedia('(display-mode: fullscreen)').matches)||window.navigator.standalone===true;
+ if(standalone&&!window.PUBLIC_INVOICE_MODE)document.documentElement.classList.add('vastrram-pwa-standalone');
+})();
+</script>
 <title>VastrRam by Monika</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-<link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png">
-<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
-<link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-48.png">
-<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+<link rel="icon" type="image/x-icon" href="/assets/favicon-v356.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16-v356.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32-v356.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-48-v356.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon-v356.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="VastrRam">
@@ -28,6 +46,18 @@
 <meta name="application-name" content="VastrRam">
 
 <link rel="preload" href="/assets/vastrram-styles.v352.css" as="style"><link rel="stylesheet" href="/assets/vastrram-styles.v352.css">
+<style>
+#vastrram-pwa-launch{display:none}
+html.vastrram-pwa-standalone #vastrram-pwa-launch{position:fixed;inset:0;z-index:30000;display:block;overflow:hidden;isolation:isolate;background:#010342;opacity:1;visibility:visible;transition:opacity .52s ease,visibility .52s ease}
+.vastrram-pwa-launch-art{position:absolute;inset:0;background-image:url('/assets/vastrram-pwa-launch-portrait-v356.jpg');background-position:center;background-repeat:no-repeat;background-size:100% 100%;transform:scale(1.025);opacity:0;animation:vastrramPwaFullArtwork 1.45s cubic-bezier(.2,.75,.25,1) forwards;will-change:transform,opacity}
+@media (orientation:landscape){.vastrram-pwa-launch-art{background-image:url('/assets/vastrram-pwa-launch-desktop-v356.jpg')}}
+@media (orientation:landscape) and (min-aspect-ratio:2/1){.vastrram-pwa-launch-art{background-image:url('/assets/vastrram-pwa-launch-landscape-v356.jpg')}}
+@media (min-width:700px) and (orientation:portrait){.vastrram-pwa-launch-art{background-image:url('/assets/vastrram-pwa-launch-tablet-v356.jpg')}}
+#vastrram-pwa-launch.is-leaving{opacity:0;visibility:hidden;pointer-events:none}
+@keyframes vastrramPwaFullArtwork{0%{opacity:0;transform:scale(1.035);filter:brightness(.88)}35%{opacity:1;filter:brightness(1.035)}100%{opacity:1;transform:scale(1);filter:brightness(1)}}
+@media(prefers-reduced-motion:reduce){.vastrram-pwa-launch-art{animation:none!important;opacity:1;transform:none;filter:none}#vastrram-pwa-launch{transition:opacity .2s ease,visibility .2s ease}}
+</style>
+
 
 
 
@@ -341,6 +371,26 @@
  }
 })();
 </script>
+
+
+<div id="vastrram-pwa-launch" role="status" aria-label="Starting VastrRam by Monika">
+ <div class="vastrram-pwa-launch-art" aria-hidden="true"></div>
+</div>
+<script>
+(()=>{
+ const splash=document.getElementById('vastrram-pwa-launch');
+ if(!splash)return;
+ if(!document.documentElement.classList.contains('vastrram-pwa-standalone')||window.PUBLIC_INVOICE_MODE){splash.remove();return;}
+ let minimumElapsed=false,ready=!document.body.classList.contains('auth-pending'),closed=false;
+ const finish=()=>{if(closed||!minimumElapsed||!ready||!splash.isConnected)return;closed=true;splash.classList.add('is-leaving');setTimeout(()=>{splash.remove();document.documentElement.classList.remove('vastrram-pwa-standalone');},540);observer.disconnect();};
+ const observer=new MutationObserver(()=>{ready=!document.body.classList.contains('auth-pending');finish();});
+ observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+ setTimeout(()=>{minimumElapsed=true;finish();},1600);
+ window.addEventListener('vastrram-app-ready',()=>{ready=true;finish();},{once:true});
+ window.addEventListener('load',()=>{ready=!document.body.classList.contains('auth-pending');finish();},{once:true});
+ setTimeout(()=>{minimumElapsed=true;ready=true;finish();},3800);
+})();
+</script>
 <script>setTimeout(()=>{if(document.body.classList.contains("auth-pending")){const s=document.getElementById("loginStatus");if(s)s.textContent="Connecting securely to VastrRam…";}},5000);
 </script>
 <div id="loginView" class="wrap login">
@@ -578,8 +628,8 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script defer src="/assets/vastrram-supabase-config.js"></script>
 <script defer src="/assets/vastrram-supabase-compat.v4.js"></script>
-<script defer src="/assets/vastrram-app.v353.js"></script>
-<script defer src="/assets/vastrram-delivery-runtime.v353.js"></script>
+<script defer src="/assets/vastrram-app.v354.js"></script>
+<script defer src="/assets/vastrram-delivery-runtime.v354.js"></script>
 <script defer src="/assets/vastrram-themed-dialog-runtime.v309.js"></script>
 
 

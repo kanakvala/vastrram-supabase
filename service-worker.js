@@ -1,22 +1,27 @@
-/* VastrRam v352 — safe PWA shell cache. Never caches Supabase data, payment, auth or Netlify function responses. */
-const CACHE_NAME = 'vastrram-static-v353';
+/* VastrRam v356 — safe PWA shell cache. Never caches Supabase data, payment, auth or Netlify function responses. */
+const CACHE_NAME = 'vastrram-static-v356';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_URLS = [
   OFFLINE_URL,
   '/manifest.webmanifest',
-  '/assets/vastrram-pwa-192.png',
-  '/assets/vastrram-pwa-512.png',
-  '/assets/vastrram-pwa-maskable-512.png',
-  '/assets/apple-touch-icon.png',
-  '/assets/favicon-16.png',
-  '/assets/favicon-32.png',
-  '/assets/favicon-48.png',
-  '/assets/favicon.ico',
+  '/assets/vastrram-pwa-192-v356.png',
+  '/assets/vastrram-pwa-512-v356.png',
+  '/assets/vastrram-pwa-maskable-512-v356.png',
+  '/assets/apple-touch-icon-v356.png',
+  '/assets/favicon-16-v356.png',
+  '/assets/favicon-32-v356.png',
+  '/assets/favicon-48-v356.png',
+  '/assets/favicon-v356.ico',
   '/assets/vastrram-logo.png',
+  '/assets/vastrram-pwa-launch-portrait-v356.jpg',
+  '/assets/vastrram-pwa-launch-landscape-v356.jpg',
+  '/assets/vastrram-pwa-launch-tablet-v356.jpg',
+  '/assets/vastrram-pwa-launch-desktop-v356.jpg',
+  '/assets/vastrram-share-preview-v356.jpg',
   '/assets/vastrram-styles.v352.css',
-  '/assets/vastrram-app.v353.js',
+  '/assets/vastrram-app.v354.js',
   '/assets/vastrram-supabase-compat.v4.js',
-  '/assets/vastrram-delivery-runtime.v353.js',
+  '/assets/vastrram-delivery-runtime.v354.js',
   '/assets/vastrram-themed-dialog-runtime.v309.js'
 ];
 
@@ -66,7 +71,7 @@ self.addEventListener('fetch', (event) => {
 
   // Cache only same-origin static assets and the web manifest. Supabase,
   // authentication, Netlify functions, customer data and payment APIs bypass SW.
-  const isStaticAsset = url.pathname.startsWith('/assets/') && /\.(?:css|js|png|svg|webp|woff2?)$/i.test(url.pathname);
+  const isStaticAsset = url.pathname.startsWith('/assets/') && /\.(?:css|js|png|jpe?g|ico|svg|webp|woff2?)$/i.test(url.pathname);
   const isManifest = url.pathname === '/manifest.webmanifest';
   if (!isStaticAsset && !isManifest) return;
 

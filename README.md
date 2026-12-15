@@ -1,15 +1,15 @@
-# VastrRam CRM — Supabase (v353 notification focus and desktop chart spacing fix)
+# VastrRam CRM — Supabase (v356 centered flame PWA icon and full-screen branded launch)
 
-## v353 secure short public links
+## v354 secure short public links
 
 - New customer-facing invoice, bill-payment, advance-payment, and delivery-tracking links use compact URLs in the form `https://your-domain/#s=XXXXXXXXXXXX` (12 cryptographically random URL-safe characters, 72 bits of entropy).
 - Short codes are opaque and are not derived from customer names, order IDs, or sequential values. They resolve through records stored in the existing `publicCustomerAccounts` collection; no new database table or migration is required.
 - Existing long `#invoice=`, `#customerpay=`, and `#delivery=` links remain supported, so previously sent WhatsApp messages continue to work.
-- Generate fresh links from the CRM after deploying v353. Previously sent messages are not rewritten automatically.
+- Generate fresh links from the CRM after deploying v355. Previously sent messages are not rewritten automatically.
 
 This repository contains the source files for the Supabase-backed VastrRam CRM. The `dist/` directory is generated during the Netlify build and is intentionally not included.
 
-## v353 dashboard updates
+## v354 dashboard updates
 
 - Restored a visible in/out notification glow on the matching live order card in Upcoming, Completed-overdue, and Ready to Ship / Shipped sections.
 - Reduced excess left and bottom whitespace inside the desktop six-month sales chart without changing the overall dashboard section height.
@@ -38,3 +38,22 @@ The SQL files in `supabase/migrations/` are follow-on migrations for the existin
 - `netlify/functions/`: server-side endpoints and shared modules.
 - `scripts/`, `package.json`, `netlify.toml`: build and deployment configuration.
 - `supabase/`: supplied database migration and maintenance SQL.
+
+
+## v355 branding restoration and PWA launch
+
+- Restores the previous VastrRam site logo, stylesheet, light-theme appearance, offline page, favicon and installed-app icon set.
+- Removes the full-screen splash from normal website/browser loading; the previous sign-in/loading flow is retained.
+- Adds a separate animated full-screen launch layer only when the site is opened as an installed PWA. It uses the supplied gold VastrRam by Monika lockup artwork and fades away when the app shell is ready (with a short failsafe).
+- Link previews use a 1200×630 image matching the centered gold flame favicon on the same deep-navy background.
+- Retains v354's faster WhatsApp sharing, cached secure short-link reuse, stale-data checks and amount-specific advance links.
+- Customer-facing order tracking and the WhatsApp preparation screen use the original VastrRam site branding.
+
+
+## v356 PWA icon and launch-screen refinement
+
+- The installed-app icon, Android maskable icon, Apple touch icon, favicon, and link-preview artwork now use the supplied centered gold flame on the deep-navy background.
+- The PWA launch screen now fills the viewport with the supplied full VastrRam by Monika artwork and its original navy texture; portrait, landscape, and tablet layouts use aspect-matched artwork. A restrained fade-and-zoom entrance animates the complete artwork.
+- The ordinary website header logo, login branding, and original browser loading flow are unchanged. The full-screen animation is displayed only in installed-PWA standalone mode.
+- Native Android/iOS launch splash remains operating-system controlled; the animated full artwork is the first in-app PWA screen after the native splash.
+- The link-preview image matches the same centered flame icon.

@@ -1,31 +1,30 @@
 (function(){
  if(window.__vastrramDeliveryTrackingRelease)return;
  window.__vastrramDeliveryTrackingRelease=true;
- const iconSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L4 20l1.2-4A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M9 8.5c.5 2 2 3.5 4.5 4.5l1.4-1.3 2 1c-.3 1.7-1.4 2.4-3 2.1-3.8-.8-6.3-3.4-7-7"/></svg>';
  window.whatsappDelivery=async function(orderId){
   const order=orders.find(row=>String(row.id)===String(orderId));
   if(!order)throw new Error('Order not found.');
   if(!order.customerId)throw new Error('This order is not linked to a customer account.');
-  const waWindow=window.open('about:blank','_blank');
+  const customer=customers.find(row=>String(row.id)===String(order.customerId))||{};
+  const waWindow=openVastrRamWhatsAppPreparationTab();
   if(!waWindow)throw new Error('Allow popups for this website to open WhatsApp.');
   try{
-   const customer=customers.find(row=>String(row.id)===String(order.customerId))||{};
-   await refreshInvoiceUpi();
-   const account=await syncPublicCustomerAccount(order.customerId);
-   const snapshot=await db.collection('publicCustomerAccounts').doc(account.token).collection('invoices').doc(String(order.id)).get();
-   const current=snapshot.exists?(snapshot.data().order||order):order;
-   const stage=deliveryStatusOf(current);
-   const orderShortLinks=account.shortLinksByOrderId?.[String(order.id)]||{};
-   const trackingUrl=orderShortLinks.tracking?vastrramShortLinkUrl(orderShortLinks.tracking):location.href.split('#')[0]+'#delivery='+encodeURIComponent(account.token)+'&order='+encodeURIComponent(order.id);
+   let [account]=await Promise.all([
+    getVastrRamCustomerPublicShareContext(order.customerId,String(order.id),['tracking','payment']),
+    refreshInvoiceUpiForWhatsApp(),
+    ensureWhatsAppTemplatesLoaded()
+   ]);
+   account=await vastrramRefreshShareAccountIfUpiChanged(account,order.customerId);
+   const current=account.ordersById?.[String(order.id)]||order;
+   const stage=deliveryStatusOf(current),shortLinks=account.shortLinksByOrderId?.[String(order.id)]||{};
+   const trackingUrl=VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(shortLinks.tracking||''))?vastrramShortLinkUrl(shortLinks.tracking):location.href.split('#')[0]+'#delivery='+encodeURIComponent(account.token)+'&order='+encodeURIComponent(order.id);
    const due=orderOutstandingAmount(current);
-   const paymentUrl=due>0?(orderShortLinks.payment?vastrramShortLinkUrl(orderShortLinks.payment):location.href.split('#')[0]+'#customerpay='+encodeURIComponent(account.token)+'&bill='+encodeURIComponent(order.id)):'';
-   const name=String(customer.name||'Customer'),orderNo=String(current.orderNo||current.id||orderId);
-   const stageNote=stage==='Delivered'?'Your order has been marked as delivered.':stage==='Shipped'?'Your order has been shipped and is with the delivery partner.':stage==='Ready to ship'?'Your order is ready to ship.': 'Your order is being prepared. You can follow its delivery progress using the link below.';
-   await ensureWhatsAppTemplatesLoaded();
+   const paymentUrl=due>0?(VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(shortLinks.payment||''))?vastrramShortLinkUrl(shortLinks.payment):location.href.split('#')[0]+'#customerpay='+encodeURIComponent(account.token)+'&bill='+encodeURIComponent(order.id)):'';
+   const stageNote=stage==='Delivered'?'Your order has been marked as delivered.':stage==='Shipped'?'Your order has been shipped and is with the delivery partner.':stage==='Ready to ship'?'Your order is ready to ship.':'Your order is being prepared. You can follow its delivery progress using the link below.';
    const values=buildWhatsAppTemplateValues(current,customer,{trackingUrl,paymentUrl,deliveryStatus:stage,deliveryStatusNote:stageNote,aggregateBalance:account.aggregateBalance||0,invoiceCount:account.invoiceCount||0,advanceBalance:account.advanceBalance||customer.advanceBalance||0});
    const message=renderWhatsAppTemplate(whatsappTemplateBodyFor('delivery_tracking'),values);
    const digits=customerWhatsAppDigits(customer.phone);
-   waWindow.location.href=(digits?'https://wa.me/'+digits:'https://wa.me/')+'?text='+encodeURIComponent(message);
+   waWindow.location.replace((digits?'https://wa.me/'+digits:'https://wa.me/')+'?text='+encodeURIComponent(message));
   }catch(error){try{waWindow.close();}catch(_){}throw error;}
  };
 
@@ -49,13 +48,9 @@
    const accountRef=db.collection('publicCustomerAccounts').doc(token),accountSnap=await accountRef.get();
    if(!accountSnap.exists)throw new Error('This tracking link is not valid anymore. Please request a fresh link.');
    const account=accountSnap.data()||{},invoiceRef=accountRef.collection('invoices').doc(orderId);
-   // The public account document carries the aggregate balance across every customer bill.
-   // Use it here so the tracking page itself does not depend on invoice-collection list access.
    const accountOutstanding=Math.max(0,Number(account.aggregateBalance||0));
    const hasAnyOutstandingBill=accountOutstanding>0.009;
-   const settledAdvanceEnabled=account.showSettledAdvancePaymentOption!==undefined
-    ?account.showSettledAdvancePaymentOption!==false
-    :invoicePaymentSettings.showSettledAdvancePaymentOption!==false;
+   const settledAdvanceEnabled=account.showSettledAdvancePaymentOption!==undefined?account.showSettledAdvancePaymentOption!==false:invoicePaymentSettings.showSettledAdvancePaymentOption!==false;
    const render=async snapshot=>{
     if(!snapshot||!snapshot.exists){fail('Order tracking details were not found. Please request a fresh link from VastrRam by Monika.');return;}
     const data=snapshot.data()||{},order={...(data.order||data),id:String((data.order||data).id||snapshot.id),orderNo:String((data.order||data).orderNo||data.invoiceNo||snapshot.id),amount:Number((data.order||data).amount??data.amount??0),paidAmount:Number((data.order||data).paidAmount??data.paidAmount??0),balanceAmount:Number((data.order||data).balanceAmount??data.balanceAmount??0),deliveryStatus:String((data.order||data).deliveryStatus||'Ordered'),deliveryPartner:String((data.order||data).deliveryPartner||''),trackingId:String((data.order||data).trackingId||''),deliveryDate:String((data.order||data).deliveryDate||''),completedDate:String((data.order||data).completedDate||''),createdDate:String((data.order||data).createdDate||(data.order||data).date||'')};
@@ -78,7 +73,6 @@
     document.title='Track Order '+(order.orderNo||order.id)+' | VastrRam by Monika';
    };
    const first=await invoiceRef.get();await render(first);
-   // Keep the customer page current while it remains open.
    if(typeof invoiceRef.onSnapshot==='function')invoiceRef.onSnapshot(render,error=>{console.warn('Delivery tracking live update unavailable:',error);});
   }catch(error){fail(error&&error.message||'Unable to load your tracking details. Please try again later.');}
  }

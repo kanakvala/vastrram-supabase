@@ -1092,6 +1092,8 @@ auth.onAuthStateChanged(async initialUser=>{
  // is hydrated. Those reads are useful, but they are not on the critical path.
  try{
   await Promise.all([loadData(),refreshInvoiceUpi()]);
+  // Warm the WhatsApp templates off the critical UI path so share taps do not wait for this read.
+  void ensureWhatsAppTemplatesLoaded().catch(error=>console.warn('WhatsApp templates will load on demand:',error));
   if(!ownerInvoiceRequested)void initializeNotificationCenter();
   window.__vastrramAppReady=true;
   window.dispatchEvent(new Event('vastrram-app-ready'));
@@ -4629,6 +4631,7 @@ window.resolveVastrRamPublicShortLinkHash=async function(hash=location.hash){
  }catch(error){showVastrRamShortLinkUnavailable(error?.message||'This short link is unavailable.');throw error;}
 };
 async function syncPublicCustomerAccount(customerId){
+ const shareCache=window.__vastrramPublicShareContextCache;if(shareCache&&typeof shareCache.delete==='function')shareCache.delete(String(customerId||''));
  if(!customerId)throw Error('Customer is not selected.');
  const customerRef=db.collection('customers').doc(String(customerId));
  const customerSnap=await customerRef.get();
@@ -4710,7 +4713,104 @@ async function syncPublicCustomerAccount(customerId){
  }
  const localCustomer=customers.find(c=>c.id===String(customerId));if(localCustomer)localCustomer.publicAccountToken=token;
  const shortLinksByOrderId=Object.fromEntries(preparedInvoices.map(row=>[String(row.id),row.shortLinks]));
- return {token,customerId:String(customerId),aggregateBalance,advanceBalance,invoiceCount:invoices.length,customerName:String(customerData.name||'Customer'),upiId:String(invoiceUpiId||''),shortLinks:accountShortLinks,shortLinksByOrderId,...invoicePaymentSettings};
+ const result={token,customerId:String(customerId),aggregateBalance,advanceBalance,invoiceCount:invoices.length,customerName:String(customerData.name||'Customer'),phone:String(customerData.phone||''),address:String(customerData.address||''),city:String(customerData.city||''),upiId:String(invoiceUpiId||''),shortLinks:accountShortLinks,shortLinksByOrderId,ordersById:Object.fromEntries(preparedInvoices.map(row=>[String(row.id),row.order])),...invoicePaymentSettings};
+ vastrramRememberPublicShareContext(String(customerId),result);
+ return result;
+}
+
+
+const VASTRRAM_PUBLIC_SHARE_CACHE_TTL=30000;
+function vastrramRememberPublicShareContext(customerId,context){
+ const key=String(customerId||'');
+ if(!key)return context;
+ const cache=window.__vastrramPublicShareContextCache||(window.__vastrramPublicShareContextCache=new Map());
+ const previous=cache.get(key)||{};
+ const merged={...previous,...context,
+  shortLinksByOrderId:{...(previous.shortLinksByOrderId||{}),...(context.shortLinksByOrderId||{})},
+  ordersById:{...(previous.ordersById||{}),...(context.ordersById||{})},cachedAt:Date.now()};
+ cache.set(key,merged);
+ return merged;
+}
+function vastrramPublicShareOrderMatches(localOrder,publicOrder){
+ if(!localOrder||!publicOrder)return false;
+ const stable=order=>({
+  id:String(order.id||''),orderNo:String(order.orderNo||order.id||''),
+  amount:Number(Number(order.amount||0).toFixed(2)),paidAmount:Number(Number(order.paidAmount||0).toFixed(2)),
+  orderStatus:String(order.orderStatus||'Pending'),deliveryStatus:String(deliveryStatusOf(order)||''),
+  deliveryDate:String(order.deliveryDate||''),completedDate:String(order.completedDate||''),
+  deliveryPartner:String(order.deliveryPartner||''),trackingId:String(order.trackingId||''),
+  shippingChargeEnabled:order.shippingChargeEnabled===true,shippingCharge:Number(Number(order.shippingChargeEnabled===true?order.shippingCharge||0:0).toFixed(2)),
+  gstEnabled:order.gstEnabled!==false,gstRate:Number(order.gstRate||18),gstPricingMode:String(order.gstPricingMode||'inclusive'),
+  items:(Array.isArray(order.items)?order.items:[]).map(item=>[String(item.name||''),Number(item.qty||0),Number(item.rate||0)])
+ });
+ return JSON.stringify(stable(localOrder))===JSON.stringify(stable(publicOrder));
+}
+function vastrramPublicShareAccountMatchesLocal(customerId,account){
+ const customer=customers.find(row=>String(row.id)===String(customerId));
+ if(!customer||!account)return false;
+ const customerOrders=orders.filter(row=>String(row.customerId)===String(customerId));
+ const aggregate=Number(customerOrders.reduce((sum,row)=>sum+orderOutstandingAmount(row),0).toFixed(2));
+ return String(account.customerName||'')===String(customer.name||'Customer')
+  &&String(account.phone||'')===String(customer.phone||'')
+  &&String(account.address||'')===String(customer.address||'')
+  &&String(account.city||'')===String(customer.city||'')
+  &&Number(Number(account.advanceBalance||0).toFixed(2))===Number(Number(customer.advanceBalance||0).toFixed(2))
+  &&Number(Number(account.aggregateBalance||0).toFixed(2))===aggregate
+  &&Number(account.invoiceCount||0)===customerOrders.length;
+}
+async function getVastrRamCustomerPublicShareContext(customerId,orderId='',requiredKinds=[]){
+ const customerKey=String(customerId||''),billKey=String(orderId||'');
+ if(!customerKey)throw new Error('Customer is not selected.');
+ const required=Array.isArray(requiredKinds)?requiredKinds.map(String):[];
+ const cache=window.__vastrramPublicShareContextCache||(window.__vastrramPublicShareContextCache=new Map());
+ const localCustomer=customers.find(row=>String(row.id)===customerKey)||{};
+ const cached=cache.get(customerKey);
+ const cachedLinks=billKey?cached?.shortLinksByOrderId?.[billKey]||{}:{};
+ const cachedLocalOrder=billKey?orders.find(row=>String(row.id)===billKey)||null:null;
+ const cachedSnapshotMatches=(!billKey||!cachedLocalOrder||vastrramPublicShareOrderMatches(cachedLocalOrder,cached?.ordersById?.[billKey]))&&vastrramPublicShareAccountMatchesLocal(customerKey,cached);
+ const cachedReady=!!cached&&Date.now()-Number(cached.cachedAt||0)<VASTRRAM_PUBLIC_SHARE_CACHE_TTL
+  &&(!billKey||!!cached.ordersById?.[billKey])&&cachedSnapshotMatches
+  &&required.every(kind=>VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(billKey?cachedLinks[kind]:cached.shortLinks?.[kind]||'')));
+ if(cachedReady)return cached;
+ let token=String(localCustomer.publicAccountToken||'');
+ if(!token){return await syncPublicCustomerAccount(customerKey);}
+ const accountRef=db.collection('publicCustomerAccounts').doc(token);
+ const [accountSnap,invoiceSnap]=await Promise.all([
+  accountRef.get(),
+  billKey?accountRef.collection('invoices').doc(billKey).get():Promise.resolve(null)
+ ]);
+ if(!accountSnap.exists||(billKey&&!invoiceSnap?.exists))return await syncPublicCustomerAccount(customerKey);
+ const account=accountSnap.data()||{};
+ if(!vastrramPublicShareAccountMatchesLocal(customerKey,account))return await syncPublicCustomerAccount(customerKey);
+ let shortLinksByOrderId={},ordersById={};
+ if(billKey){
+  const invoiceData=invoiceSnap.data()||{},publicOrder=invoiceData.order||null,links=invoiceData.shortLinks||{};
+  const localOrder=orders.find(row=>String(row.id)===billKey)||null;
+  const stale=localOrder&&!vastrramPublicShareOrderMatches(localOrder,publicOrder);
+  const missing=required.some(kind=>!VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(links[kind]||'')));
+  if(stale||missing||!publicOrder)return await syncPublicCustomerAccount(customerKey);
+  shortLinksByOrderId[billKey]=links;ordersById[billKey]=publicOrder;
+ }
+ const accountLinks=account.shortLinks||{};
+ if(!billKey&&required.some(kind=>!VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(accountLinks[kind]||''))))return await syncPublicCustomerAccount(customerKey);
+ const context={...account,token,customerId:customerKey,shortLinks:accountLinks,shortLinksByOrderId,ordersById};
+ vastrramRememberPublicShareContext(customerKey,context);
+ return {...context,cachedAt:Date.now()};
+}
+async function vastrramRefreshShareAccountIfUpiChanged(context,customerId){
+ if(String(context?.upiId||'')!==String(invoiceUpiId||''))return await syncPublicCustomerAccount(customerId);
+ return context;
+}
+function openVastrRamWhatsAppPreparationTab(){
+ const tab=window.open('about:blank','_blank');
+ if(!tab)return null;
+ try{
+  const logo=new URL('/assets/vastrram-logo.png',location.origin).href;
+  tab.document.open();
+  tab.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f7fc"><title>Opening WhatsApp · VastrRam</title><style>*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}body{min-height:100vh;display:grid;place-items:center;overflow:hidden;color:#17283a;background:radial-gradient(circle at 15% 10%,#e1f5ee 0,transparent 42%),radial-gradient(circle at 90% 90%,#e8e8fb 0,transparent 45%),#f4f7fc}.shell{width:min(88vw,520px);text-align:center;padding:32px 18px;animation:rise .45s ease both}.logo{display:block;width:min(100%,460px);height:auto;margin:0 auto 34px;filter:none;animation:float 3.6s ease-in-out infinite}.orbit{width:42px;height:42px;border:2px solid rgba(8,125,105,.18);border-top-color:#087d69;border-right-color:#00a982;border-radius:50%;margin:0 auto 16px;animation:spin .9s linear infinite}.label{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:#31516b;font-weight:750}.sub{font-size:11px;color:#687787;margin-top:8px}@keyframes spin{to{transform:rotate(360deg)}}@keyframes float{50%{transform:translateY(-5px)}}@keyframes rise{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style></head><body><main class="shell"><img class="logo" src="${logo}" alt="VastrRam by Monika"><div class="orbit" aria-hidden="true"></div><div class="label">Preparing your WhatsApp message</div><div class="sub">Secure order and payment details</div></main></body></html>`);
+  tab.document.close();
+ }catch(_){/* The tab can still navigate to WhatsApp if the branded waiting screen is blocked. */}
+ return tab;
 }
 
 async function applyCustomerAdvance(customerId,additionalCredit=0,paymentDetails={}){
@@ -4956,23 +5056,26 @@ async function openCustomerPaymentWhatsApp(customerId,orderId,statusEl){
  if(!customer)throw new Error('Customer record was not found.');
  const digits=customerWhatsAppDigits(customer.phone);
  if(!digits)throw new Error('Add a valid customer phone number before sending a WhatsApp payment request.');
- // Open the tab synchronously in the click gesture so mobile browsers do not block it after the Supabase database reads.
- const waWindow=window.open('about:blank','_blank');
+ const waWindow=openVastrRamWhatsAppPreparationTab();
  if(!waWindow)throw new Error('Allow popups for this site to open WhatsApp payment messages.');
  try{
-  const snap=await db.collection('orders').doc(String(orderId)).get();
-  if(!snap.exists)throw new Error('Order record was not found.');
-  const order={id:snap.id,...snap.data()},remaining=orderOutstandingAmount(order);
-  if(remaining<=0)throw new Error('This order has no outstanding payment.');
-  await refreshInvoiceUpi();
-  const account=await syncPublicCustomerAccount(customerId);
-  if(!account.upiId)throw new Error('Online payment is not configured. Add your UPI ID in Settings before sending payment links.');
-  const paymentUrl=await publicPaymentUrlForOrder(order,account.token);
-  const invoiceUrl=await publicInvoiceUrlForOrder(order,account.token);
-  await ensureWhatsAppTemplatesLoaded();
-  const message=buildWhatsAppOrderMessage(order,customer,invoiceUrl,paymentUrl,account.aggregateBalance,account.invoiceCount,account.advanceBalance);
-  waWindow.location.href='https://wa.me/'+digits+'?text='+encodeURIComponent(message);
-  if(statusEl){statusEl.textContent='WhatsApp payment reminder opened for '+(order.orderNo||order.id)+'.';statusEl.className='customer-settlement-status success';}
+  let order=orders.find(row=>String(row.id)===String(orderId));
+  if(!order){const snap=await db.collection('orders').doc(String(orderId)).get();if(!snap.exists)throw new Error('Order record was not found.');order={id:snap.id,...snap.data()};}
+  if(orderOutstandingAmount(order)<=0)throw new Error('This order has no outstanding payment.');
+  let [account]=await Promise.all([
+   getVastrRamCustomerPublicShareContext(customerId,String(orderId),['invoice','payment']),
+   refreshInvoiceUpiForWhatsApp(),
+   ensureWhatsAppTemplatesLoaded()
+  ]);
+  account=await vastrramRefreshShareAccountIfUpiChanged(account,customerId);
+  if(!account.upiId&&!invoiceUpiId)throw new Error('Online payment is not configured. Add your UPI ID in Settings before sending payment links.');
+  const currentOrder=account.ordersById?.[String(orderId)]||order;
+  const links=account.shortLinksByOrderId?.[String(orderId)]||{};
+  const paymentUrl=VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(links.payment||''))?vastrramShortLinkUrl(links.payment):await publicPaymentUrlForOrder(currentOrder,account.token);
+  const invoiceUrl=VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(links.invoice||''))?vastrramShortLinkUrl(links.invoice):await publicInvoiceUrlForOrder(currentOrder,account.token);
+  const message=buildWhatsAppOrderMessage(currentOrder,customer,invoiceUrl,paymentUrl,account.aggregateBalance,account.invoiceCount,account.advanceBalance);
+  waWindow.location.replace('https://wa.me/'+digits+'?text='+encodeURIComponent(message));
+  if(statusEl){statusEl.textContent='WhatsApp payment reminder opened for '+(currentOrder.orderNo||currentOrder.id)+'.';statusEl.className='customer-settlement-status success';}
  }catch(error){try{waWindow.close();}catch(_){}throw error;}
 }
 async function openCustomerAdvanceWhatsApp(customerId,amount,statusEl){
@@ -4981,22 +5084,23 @@ async function openCustomerAdvanceWhatsApp(customerId,amount,statusEl){
  const digits=customerWhatsAppDigits(customer.phone);
  if(!digits)throw new Error('Add a valid customer phone number before sending a WhatsApp advance request.');
  if(!Number.isFinite(amount)||amount<=0)throw new Error('Enter an advance amount greater than zero.');
- const waWindow=window.open('about:blank','_blank');
+ const waWindow=openVastrRamWhatsAppPreparationTab();
  if(!waWindow)throw new Error('Allow popups for this site to open WhatsApp payment messages.');
  try{
-  await refreshInvoiceUpi();
-  const account=await syncPublicCustomerAccount(customerId);
-  if(!account.upiId)throw new Error('Online payment is not configured. Add your UPI ID in Settings before sending advance requests.');
+  let [account]=await Promise.all([
+   getVastrRamCustomerPublicShareContext(customerId,'',['advance']),
+   refreshInvoiceUpiForWhatsApp(),
+   ensureWhatsAppTemplatesLoaded()
+  ]);
+  account=await vastrramRefreshShareAccountIfUpiChanged(account,customerId);
+  if(!account.upiId&&!invoiceUpiId)throw new Error('Online payment is not configured. Add your UPI ID in Settings before sending advance requests.');
   if(Number(account.aggregateBalance||0)>0.009)throw new Error('Advance payments are available only after all outstanding bills are fully paid. Please clear unpaid or partially paid bills first.');
-  const allowAdvance=account.showSettledAdvancePaymentOption!==false;
-  if(!allowAdvance)throw new Error('Advance payments are disabled in Billing Settings. Enable advance payments after all bills are paid before sending this request.');
+  if(account.showSettledAdvancePaymentOption===false)throw new Error('Advance payments are disabled in Billing Settings. Enable advance payments after all bills are paid before sending this request.');
   const paymentHash='#customerpay='+encodeURIComponent(account.token)+'&advanceAmount='+encodeURIComponent(Number(amount).toFixed(2));
   const paymentUrl=await createVastrRamPublicShortLink('advance-payment',paymentHash,{customerId:String(customerId),accountToken:account.token,billId:''});
-  await ensureWhatsAppTemplatesLoaded();
   const message=renderWhatsAppTemplate(whatsappTemplateBodyFor('advance_payment'),buildWhatsAppTemplateValues({},customer,{requestedAmount:amount,paymentUrl,advanceBalance:account.advanceBalance||0,aggregateBalance:account.aggregateBalance||0}));
-  /* Existing business rule retained: advance request is allowed only after all bills are paid and the Billing setting is enabled. */
-  /* Legacy default message is preserved in the editable advance template. */
-  waWindow.location.href='https://wa.me/'+digits+'?text='+encodeURIComponent(message);
+  /* Advance eligibility remains restricted to fully settled bills and the Billing setting. */
+  waWindow.location.replace('https://wa.me/'+digits+'?text='+encodeURIComponent(message));
   if(statusEl){statusEl.textContent='WhatsApp advance request opened for '+money(amount)+'.';statusEl.className='customer-settlement-status success';}
  }catch(error){try{waWindow.close();}catch(_){}throw error;}
 }
@@ -9116,7 +9220,14 @@ async function syncPublicPaymentStatus(orderId,orderData){
  if(orderData.customerId){try{await syncPublicCustomerAccount(orderData.customerId);}catch(error){console.warn('Public customer invoice history sync failed:',error);}}
 }
 let invoiceUpiId='',invoiceBillingSettings={gstEnabled:true,gstRate:18,gstType:'cgst_sgst',cgstRate:9,sgstRate:9,igstRate:18,gstPricingMode:'inclusive'},invoicePaymentSettings={showCustomAdvancePaymentOption:true,showSettledAdvancePaymentOption:true,allowPaymentWithoutVastrRamNote:false};
-async function refreshInvoiceUpi(){try{const snap=await db.collection('settings').doc('billing').get();const cfg=snap.exists?snap.data():{};invoiceUpiId=cfg.upiId||'';invoiceBillingSettings={...vastrramNormalizeGstConfig(cfg,{gstEnabled:true,gstRate:18,gstType:'cgst_sgst',cgstRate:9,sgstRate:9,igstRate:18,gstPricingMode:'inclusive'}),gstEnabled:cfg.gstEnabled!==false,gstPricingMode:cfg.gstPricingMode||'inclusive'};invoicePaymentSettings={showCustomAdvancePaymentOption:cfg.showCustomAdvancePaymentOption!==undefined?cfg.showCustomAdvancePaymentOption!==false:(cfg.showCustomPaymentOption!==false||cfg.allowAdvancePaymentWithOutstanding!==false),showSettledAdvancePaymentOption:cfg.showSettledAdvancePaymentOption!==undefined?cfg.showSettledAdvancePaymentOption!==false:cfg.allowAdvancePaymentWhenSettled!==false,allowPaymentWithoutVastrRamNote:cfg.allowPaymentWithoutVastrRamNote===true};}catch(_){/* retain UPI ID embedded in a shared invoice */}}
+async function refreshInvoiceUpi(){try{const snap=await db.collection('settings').doc('billing').get();const cfg=snap.exists?snap.data():{};invoiceUpiId=cfg.upiId||'';invoiceBillingSettings={...vastrramNormalizeGstConfig(cfg,{gstEnabled:true,gstRate:18,gstType:'cgst_sgst',cgstRate:9,sgstRate:9,igstRate:18,gstPricingMode:'inclusive'}),gstEnabled:cfg.gstEnabled!==false,gstPricingMode:cfg.gstPricingMode||'inclusive'};invoicePaymentSettings={showCustomAdvancePaymentOption:cfg.showCustomAdvancePaymentOption!==undefined?cfg.showCustomAdvancePaymentOption!==false:(cfg.showCustomPaymentOption!==false||cfg.allowAdvancePaymentWithOutstanding!==false),showSettledAdvancePaymentOption:cfg.showSettledAdvancePaymentOption!==undefined?cfg.showSettledAdvancePaymentOption!==false:cfg.allowAdvancePaymentWhenSettled!==false,allowPaymentWithoutVastrRamNote:cfg.allowPaymentWithoutVastrRamNote===true};window.__vastrramBillingSettingsLoadedAt=Date.now();}catch(_){/* retain UPI ID embedded in a shared invoice */}}
+async function refreshInvoiceUpiForWhatsApp(){
+ const loadedAt=Number(window.__vastrramBillingSettingsLoadedAt||0);
+ if(loadedAt&&Date.now()-loadedAt<60000)return;
+ if(window.__vastrramBillingSettingsRefreshPromise)return window.__vastrramBillingSettingsRefreshPromise;
+ window.__vastrramBillingSettingsRefreshPromise=refreshInvoiceUpi().finally(()=>{window.__vastrramBillingSettingsRefreshPromise=null;});
+ return window.__vastrramBillingSettingsRefreshPromise;
+}
 const INVOICE_PAID_STAMP='/assets/invoice-paid-stamp.png';
 const INVOICE_UNPAID_STAMP='/assets/invoice-unpaid-stamp.png';
 function invoiceStampMarkup(paidState){return `<img class="invoice-stamp-image" src="${paidState?INVOICE_PAID_STAMP:INVOICE_UNPAID_STAMP}" alt="${paidState?'PAID':'UNPAID'} invoice stamp">`;}
@@ -9510,26 +9621,27 @@ async function publicPaymentUrlForOrder(o,token=''){
 }
 
 async function sendWhatsAppInvoiceMessage(id){
- const waWindow=window.open('about:blank','_blank');
+ const waWindow=openVastrRamWhatsAppPreparationTab();
  if(!waWindow){alert('Allow popups for this site to open WhatsApp.');return;}
  try{
-  const o=orders.find(x=>String(x.id)===String(id));if(!o)throw new Error('Order not found.');
-  await refreshInvoiceUpi();
-  const c=billCustomer(o),orderId=String(o.orderNo||o.id);
-  if(!o.customerId)throw new Error('This order has no linked customer account.');
-  const customerAccount=await syncPublicCustomerAccount(o.customerId);
-  await syncPublicPaymentStatus(o.id,{...o,upiId:invoiceUpiId});
-  const latestOrder={...o,orderNo:orderId};
-  const invoiceUrl=await publicInvoiceUrlForOrder(latestOrder,customerAccount.token);
+  const original=orders.find(x=>String(x.id)===String(id));if(!original)throw new Error('Order not found.');
+  const c=billCustomer(original),customerId=String(original.customerId||''),orderId=String(original.id||id);
+  if(!customerId)throw new Error('This order has no linked customer account.');
+  const [initialAccount]=await Promise.all([
+   getVastrRamCustomerPublicShareContext(customerId,orderId,orderOutstandingAmount(original)>0?['invoice','payment']:['invoice']),
+   refreshInvoiceUpiForWhatsApp(),
+   ensureWhatsAppTemplatesLoaded()
+  ]);
+  const customerAccount=await vastrramRefreshShareAccountIfUpiChanged(initialAccount,customerId);
+  const latestOrder=customerAccount.ordersById?.[orderId]||original;
+  const links=customerAccount.shortLinksByOrderId?.[orderId]||{};
+  const invoiceUrl=VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(links.invoice||''))?vastrramShortLinkUrl(links.invoice):await publicInvoiceUrlForOrder(latestOrder,customerAccount.token);
   const billBalance=orderOutstandingAmount(latestOrder);
-  const paymentUrl=billBalance>0
-   ?await publicPaymentUrlForOrder(latestOrder,customerAccount.token)
-   :'';
-  await ensureWhatsAppTemplatesLoaded();
+  const paymentUrl=billBalance>0?(VASTRRAM_PUBLIC_SHORT_LINK_PATTERN.test(String(links.payment||''))?vastrramShortLinkUrl(links.payment):await publicPaymentUrlForOrder(latestOrder,customerAccount.token)):'';
   const message=buildWhatsAppOrderMessage(latestOrder,c,invoiceUrl,paymentUrl,customerAccount.aggregateBalance,customerAccount.invoiceCount,customerAccount.advanceBalance);
   const waPhone=customerWhatsAppDigits(c.phone);
   const waUrl=waPhone?'https://wa.me/'+waPhone+'?text='+encodeURIComponent(message):'https://wa.me/?text='+encodeURIComponent(message);
-  waWindow.location.href=waUrl;
+  waWindow.location.replace(waUrl);
  }catch(error){try{waWindow.close();}catch(_){}alert('Could not prepare the WhatsApp invoice link: '+(error.message||error));}
 }
 window.whatsappInvoice=sendWhatsAppInvoiceMessage;
